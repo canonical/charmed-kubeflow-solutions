@@ -15,20 +15,6 @@ module "istio_k8s" {
   config      = var.istio_k8s.config
 }
 
-# Deploy one ingress gateway for each configured role.
-module "istio_ingress_k8s" {
-  for_each = var.istio_ingress_k8s_gateways
-  source   = "git::https://github.com/canonical/service-mesh//charms/istio-ingress-k8s/terraform?ref=7ee9a3d468dbc85ae6e1492de1ba2b83015e8870"
-
-  model_uuid  = var.model_uuid
-  app_name    = each.value.app_name
-  channel     = var.istio_ingress_k8s.channel
-  revision    = var.istio_ingress_k8s.revision
-  units       = var.istio_ingress_k8s.units
-  constraints = var.istio_ingress_k8s.constraints
-  config      = merge(var.istio_ingress_k8s.config, each.value.config)
-}
-
 # Beacon provides the in-model service mesh; it joins the Istio control plane
 # natively without a Juju relation to istio-k8s.
 module "istio_beacon_k8s" {

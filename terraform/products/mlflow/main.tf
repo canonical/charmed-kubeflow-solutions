@@ -12,95 +12,56 @@ resource "juju_model" "mlflow" {
   }
 }
 
-# === Ambient service mesh =================================================
-# IAM authentication uses two gateways (UI/M2M) + beacon here; istio-k8s runs
-# in the istio-system model (cross-model istio-ingress-config offer).
+# === Ambient service mesh and ingress ======================================
 
-module "iam" {
+module "istio" {
   source = "../../components/istio"
 
-  model_uuid = var.create_model ? juju_model.mlflow[0].uuid : var.model_uuid
-  istio_ingress_k8s_gateways = {
-    ui = {
-      app_name = "istio-ingress-k8s-ui"
-      config   = var.istio_ingress_k8s_ui_config
-    }
-    m2m = {
-      app_name = "istio-ingress-k8s-m2m"
-      config   = var.istio_ingress_k8s_m2m_config
-    }
-  }
-
-  istio_ingress_k8s = {
-    channel  = local.istio_ingress_k8s_channel
-    revision = var.istio_ingress_k8s_revision
-    config   = var.istio_ingress_k8s_config
-  }
+  model_uuid           = var.create_model ? juju_model.mlflow[0].uuid : var.model_uuid
+  istio_ingress_config = { kind = "offer", url = var.istio_ingress_config_offer_url }
   istio_beacon_k8s = {
     channel  = local.istio_beacon_k8s_channel
     revision = var.istio_beacon_k8s_revision
     config   = var.istio_beacon_k8s_config
   }
-
-  # The offer URL is only known after apply (it comes from a juju_offer in the
-  # istio-system model), so this object is configured with the cross-model offer
-  # URL — otherwise the gateways' integration count would depend on an unknown value.
-  istio_ingress_config = {
-    kind = "offer"
-    url  = var.istio_ingress_config_offer_url
-  }
 }
 
-# === IAM forward-auth + request-auth stack (ambient only) ===================
-# oauth2-proxy provides browser session forward-auth to the UI gateway.
-# request-authentication-configurator installs JWT RequestAuthentication on both
-# gateways. Both consume Hydra oauth from the iam model cross-model.
+module "ingress" {
+  source = "../../components/ingress"
 
-module "oauth2_proxy" {
-  source = "../../charms/oauth2-proxy-k8s"
-
-  model_uuid = var.create_model ? juju_model.mlflow[0].uuid : var.model_uuid
-  channel    = local.oauth2_proxy_channel
-  revision   = var.oauth2_proxy_revision
-  config = merge({
-    # Forward the verified identity to upstream apps as an Authorization header.
-    set_authorization_header = true
-    dev                      = true
-    enable_jwt_bearer_tokens = true
-  }, var.oauth2_proxy_config)
-
-  # Gated on the known mode (not the offer URL, which is only known
-  # after apply) so oauth2-proxy's oauth integration count is plan-determinable.
-  oauth = {
-    kind = "offer"
-    url  = var.oauth_offer_url
+  model_uuid           = var.create_model ? juju_model.mlflow[0].uuid : var.model_uuid
+  service_mesh         = local.service_mesh
+  istio_ingress_config = module.istio.provides.istio_ingress_config
+  istio_ingress_k8s_ui = {
+    channel  = local.istio_ingress_k8s_channel
+    revision = var.istio_ingress_k8s_revision
+    config   = merge(var.istio_ingress_k8s_config, var.istio_ingress_k8s_ui_config)
   }
-
-  # Trust the self-signed CA fronting the Identity Platform via the send-ca-cert
-  # offer from the iam-core model. Gated on the known mode so the
-  # integration count is plan-determinable.
-  ca_cert = {
-    kind = "offer"
-    url  = var.send_ca_cert_offer_url
+  istio_ingress_k8s_m2m = {
+    channel  = local.istio_ingress_k8s_channel
+    revision = var.istio_ingress_k8s_revision
+    config   = merge(var.istio_ingress_k8s_config, var.istio_ingress_k8s_m2m_config)
   }
-}
-
-module "request_authentication_configurator" {
-  source = "../../charms/request-authentication-configurator"
-
-  model_uuid = var.create_model ? juju_model.mlflow[0].uuid : var.model_uuid
-  channel    = local.request_authentication_configurator_channel
-  revision   = var.request_authentication_configurator_revision
-  config = merge({
-    # JWT claim carrying the user identity, exposed downstream as this header.
-    "user-id-header-name" = "mlflow-userid"
-  }, var.request_authentication_configurator_config)
-
-  # Gated on the known mode (not the offer URL, which is only known
-  # after apply) so the oauth integration count is plan-determinable.
-  oauth = {
-    kind = "offer"
-    url  = var.oauth_offer_url
+  certificates = {
+    kind     = "endpoint"
+    name     = juju_application.self_signed_certificates[0].name
+    endpoint = "certificates"
+  }
+  oauth   = { kind = "offer", url = var.oauth_offer_url }
+  ca_cert = { kind = "offer", url = var.send_ca_cert_offer_url }
+  oauth2_proxy = {
+    channel  = local.oauth2_proxy_channel
+    revision = var.oauth2_proxy_revision
+    config = merge({
+      set_authorization_header = true
+      dev                      = true
+      enable_jwt_bearer_tokens = true
+    }, var.oauth2_proxy_config)
+  }
+  request_authentication_configurator = {
+    channel  = local.request_authentication_configurator_channel
+    revision = var.request_authentication_configurator_revision
+    config   = merge({ "user-id-header-name" = "mlflow-userid" }, var.request_authentication_configurator_config)
   }
 }
 
@@ -174,7 +135,7 @@ resource "juju_access_secret" "s3_secret_access_global" {
 
 module "mlflow" {
   count      = 1
-  depends_on = [module.iam, module.postgresql, module.s3_global]
+  depends_on = [module.istio, module.ingress, module.postgresql, module.s3_global]
 
   source = "../../components/mlflow-v3"
 
@@ -194,8 +155,9 @@ module "mlflow" {
     endpoint = module.s3_global[0].provides.s3_credentials.endpoint
   }
 
-  service_mesh        = local.service_mesh
-  istio_ingress_route = local.ui_istio_ingress_route
+  service_mesh            = local.service_mesh
+  istio_ingress_route_ui  = local.ui_istio_ingress_route
+  istio_ingress_route_m2m = local.m2m_istio_ingress_route
 
   mlflow_server = {
     channel  = local.mlflow_channel
@@ -209,7 +171,7 @@ module "mlflow" {
 
 module "postgresql" {
   count      = 1
-  depends_on = [module.iam]
+  depends_on = [module.istio, module.ingress]
 
   source = "git::https://github.com/canonical/postgresql-k8s-operator//terraform?ref=b7822d93f8d5d0d94ca3da36ea9f5b13f3e58d43"
 
@@ -249,7 +211,7 @@ module "data_integrator_integrations" {
 
 module "observability" {
   count = var.enable_observability ? 1 : 0
-  depends_on = [module.iam, module.mlflow]
+  depends_on = [module.istio, module.ingress, module.mlflow]
 
   source = "../../components/observability"
 

@@ -43,7 +43,7 @@ The deployment uses Istio ambient mesh with IAM authentication.
 ## Cross-model wiring
 
 - `istio-k8s:istio-ingress-config` is offered from `istio-system` and consumed by
-  the UI gateway in `kubeflow` (`istio_ingress_config_offer_url`). The M2M gateway
+  the UI gateway in `kubeflow` (`istio_ingress_config`). The M2M gateway
   is JWT-only and is intentionally not wired to it.
 - `hydra:oauth` is offered from `iam` and consumed by `oauth2-proxy` and
   `request-authentication-configurator` in `kubeflow` (`oauth_offer_url`).

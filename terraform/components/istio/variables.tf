@@ -21,10 +21,8 @@ variable "istio_k8s" {
 
 variable "istio_ingress_config" {
   description = <<-EOT
-    Optional external istio-k8s:istio-ingress-config provider consumed by each
-    ingress gateway. Supports a same-model endpoint (kind = "endpoint")
-    or a cross-model offer (kind = "offer"). When null, this component deploys
-    its own istio-k8s control plane and integrates each gateway with it.
+    Optional external istio-k8s:istio-ingress-config provider. Supports a
+    same-model endpoint or cross-model offer. When null, deploy istio-k8s.
   EOT
   type = object({
     kind     = string
@@ -42,42 +40,6 @@ variable "istio_ingress_config" {
     )
     error_message = "istio_ingress_config must specify a non-empty name and endpoint for kind \"endpoint\", or a non-empty url for kind \"offer\"."
   }
-}
-
-variable "istio_ingress_k8s_gateways" {
-  description = "Ingress gateways to deploy, keyed by role; each gateway consumes istio_ingress_config."
-  type = map(object({
-    app_name = string
-    config   = optional(map(string), {})
-  }))
-  default = {
-    ui = {
-      app_name = "istio-ingress-k8s-ui"
-    }
-    m2m = {
-      app_name = "istio-ingress-k8s-m2m"
-    }
-  }
-  nullable = false
-
-  validation {
-    condition = alltrue([
-      for gateway in values(var.istio_ingress_k8s_gateways) : try(trimspace(gateway.app_name) != "", false)
-    ])
-    error_message = "Each ingress gateway must have a non-empty app_name."
-  }
-}
-
-variable "istio_ingress_k8s" {
-  description = "Common configuration for each istio-ingress-k8s gateway"
-  type = object({
-    channel     = optional(string, "2/stable")
-    revision    = optional(number)
-    units       = optional(number, 1)
-    constraints = optional(string)
-    config      = optional(map(string), {})
-  })
-  default = {}
 }
 
 variable "istio_beacon_k8s" {
