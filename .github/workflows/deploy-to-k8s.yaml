@@ -64,12 +64,12 @@ jobs:
             auth-type: iam
             pod-security-standards: privileged
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
           - product: kubeflow-standalone
             auth-type: iam
             pod-security-standards: baseline
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
           - product: mlflow-standalone
             auth-type: iam
             # `pod-security-standards` would be ignored by MLflow standalone as they only affect Kubeflow's Profile controller 

@@ -58,7 +58,6 @@ module "ingress" {
   service_mesh         = local.service_mesh
   istio_ingress_config = module.istio.provides.istio_ingress_config
   istio_ingress_k8s_ui = {
-    app_name = local.iam ? "istio-ingress-k8s-ui" : "istio-ingress-k8s"
     channel  = local.istio_ingress_k8s_channel
     revision = var.istio_ingress_k8s_revision
     config   = merge(var.istio_ingress_k8s_config, local.iam ? var.istio_ingress_k8s_ui_config : {})
