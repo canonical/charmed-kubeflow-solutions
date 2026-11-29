@@ -51,11 +51,9 @@ jobs:
             uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
           - product: kubeflow-feast
             uats-env: feast-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
           # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
           - product: kubeflow-mlflow
             uats-env: mlflow-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
           # TO BE RE-ENABLED USING LATEST SPARK
           # - product: kubeflow-spark
           #   uats-env: spark-remote
