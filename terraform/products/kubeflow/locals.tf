@@ -30,7 +30,7 @@ locals {
   s3_integrator_channel = "2/edge"
 
   # Istio Component (ambient gateways + beacon)
-  istio_channel             = "dev/edge"
+  istio_channel             = "2/edge"
   istio_ingress_k8s_channel = local.istio_channel
   istio_beacon_k8s_channel  = local.istio_channel
   istio_k8s_channel         = local.istio_channel
