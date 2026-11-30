@@ -1,7 +1,7 @@
 # Deploying kubeflow-full on PS7
 
 These steps create a VM on ProdStack 7 (PS7) with a single-node Canonical K8s cluster, a
-Juju controller and S3 object storage, then deploy [`kubeflow-full`](../README.md) on it.
+Juju controller and S3 object storage, then deploy [`kubeflow-full`](../kubeflow-full/README.md) on it.
 On PS7, all traffic to the internet goes through the egress proxy
 `http://egress.ps7.internal:3128`, so every component that downloads something is
 configured to use it.
@@ -87,12 +87,13 @@ export DOCKERHUB_USERNAME=<username>
 read -rsp "Docker Hub access token: " DOCKERHUB_TOKEN && export DOCKERHUB_TOKEN && echo
 ```
 
-Then clone this repository and run `setup-cluster.sh`:
+Then clone this repository and run `setup-cluster.sh` from the `kubeflow-full` folder, where
+you deploy in the next step:
 
 ```bash
 git clone https://github.com/canonical/charmed-kubeflow-solutions.git
 cd charmed-kubeflow-solutions/terraform/tests/kubeflow-full
-ps7/setup-cluster.sh
+../ps7/setup-cluster.sh
 ```
 
 The script, which skips the steps already done if you re-run it:
@@ -107,8 +108,9 @@ The script, which skips the steps already done if you re-run it:
 
 ## 3. Define the variables and deploy
 
-Write the input variables to `ps7.auto.tfvars.json`, which Terraform loads automatically
-and git ignores. These values deploy the components validated on PS7:
+In the `kubeflow-full` folder, write the input variables to `ps7.auto.tfvars.json`, which
+Terraform loads automatically and git ignores. These values deploy the components validated
+on PS7:
 
 ```bash
 S3_ENDPOINT=http://$(sudo lxc list ceph -c 4 -f csv | cut -d' ' -f1):80
@@ -168,7 +170,7 @@ the gateways and of the Identity Platform, which get their IPs a few minutes aft
 source setup.sh
 terraform init
 terraform apply
-ps7/configure-dns.sh
+../ps7/configure-dns.sh
 ```
 
 Watch the models until all their units are active, which can take a while:
@@ -188,7 +190,7 @@ done
 ```
 
 If oauth2-proxy is still not active a few minutes after `configure-dns.sh`, try restarting it with
-`kubectl -n kubeflow delete pod oauth2-proxy-0`, and if that still doesn't make it active, try reintegrating it with Hydra bt running `juju remove-relation --model kubeflow oauth2-proxy:oauth oauth-offer:oauth` first and then `juju integrate --model kubeflow oauth2-proxy:oauth oauth-offer:oauth`.
+`kubectl -n kubeflow delete pod oauth2-proxy-0`, and if that still doesn't make it active, try reintegrating it with Hydra by running `juju remove-relation --model kubeflow oauth2-proxy:oauth oauth-offer:oauth` first and then `juju integrate --model kubeflow oauth2-proxy:oauth oauth-offer:oauth`.
 
 If the VM restarts, check that CoreDNS
 still has the hosts block with `kubectl -n kube-system get configmap ck-dns-coredns -o yaml`,
