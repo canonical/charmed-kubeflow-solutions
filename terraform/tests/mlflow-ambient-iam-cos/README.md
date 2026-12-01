@@ -1,8 +1,7 @@
 # mlflow-ambient-iam-cos: MLflow (ambient + IAM) with COS Lite observability
 
 This test module deploys standalone [Charmed MLflow](https://charmhub.io/mlflow-server)
-on the Istio ambient mesh with the Canonical Identity Platform (reusing the
-[`mlflow-ambient-iam`](../mlflow-ambient-iam) module), together with the
+on the Istio ambient mesh with the Canonical Identity Platform, together with the
 [COS Lite](https://charmhub.io/topics/canonical-observability-stack)
 observability stack. The MLflow observability component
 (opentelemetry-collector-k8s) is automatically enabled and wired to the COS Lite
@@ -30,8 +29,8 @@ terraform apply \
 
 > **Note:** `enable_observability` is always `true` in this module. The COS
 > offer URLs are derived automatically from the deployed COS Lite module.
-> For finer-grained overrides use the [`mlflow-ambient-iam`](../mlflow-ambient-iam)
-> module or the [`mlflow`](../../products/mlflow) product directly.
+> For finer-grained overrides use the [`mlflow`](../../products/mlflow)
+> product directly.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -52,7 +51,9 @@ terraform apply \
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_cos"></a> [cos](#module\_cos) | git::https://github.com/canonical/observability-stack//terraform/cos-lite | 04ab6c618dbbec62292a052a61cdb402d80e5974 |
-| <a name="module_mlflow_ambient_iam"></a> [mlflow\_ambient\_iam](#module\_mlflow\_ambient\_iam) | ../mlflow-ambient-iam | n/a |
+| <a name="module_iam"></a> [iam](#module\_iam) | ../../products/iam | n/a |
+| <a name="module_istio_k8s"></a> [istio\_k8s](#module\_istio\_k8s) | git::https://github.com/canonical/service-mesh//charms/istio-k8s/terraform | 63a66b199ecfc486283845cee187c2d97c90669d |
+| <a name="module_mlflow"></a> [mlflow](#module\_mlflow) | ../../products/mlflow | n/a |
 
 ## Resources
 

@@ -180,9 +180,7 @@ def solution_module_path(request, is_mlflow_standalone) -> str:
         )
     if request.config.getoption("--auth-type") == "iam":
         if is_mlflow_standalone:
-            if request.config.getoption("--enable-cos"):
-                return "./../tests/mlflow-ambient-iam-cos"
-            return "./../tests/mlflow-ambient-iam"
+            return "./../tests/mlflow-ambient-iam-cos"
         return "./../tests/kubeflow-ambient-iam"
     return "./../products/kubeflow"
 
@@ -273,7 +271,7 @@ def tf_vars(
 ) -> list[str]:
     """Overall Terraform module customization."""
     if request.config.getoption("--auth-type") == "iam":
-        # The kubeflow-ambient-iam and mlflow-ambient-iam roots always use ambient + iam and let
+        # The kubeflow-ambient-iam and mlflow-ambient-iam-cos roots always use ambient + iam and let
         # Terraform create the istio-system, iam and iam-core models. Only the kubeflow/mlflow
         # model is pre-created by the test and referenced via model_uuid.
         return (

@@ -55,6 +55,11 @@ variable "istio_system_model_uuid" {
   description = "UUID of an existing model to deploy istio-k8s into (required when create_istio_system_model is false)."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.create_istio_system_model || var.istio_system_model_uuid != null
+    error_message = "istio_system_model_uuid must be provided when create_istio_system_model is false."
+  }
 }
 
 variable "istio_k8s_channel" {
@@ -64,10 +69,34 @@ variable "istio_k8s_channel" {
   nullable    = false
 }
 
+variable "istio_k8s_revision" {
+  description = "Revision for the istio-k8s control plane charm."
+  type        = number
+  default     = null
+}
+
+variable "istio_k8s_config" {
+  description = "Configuration for the istio-k8s control plane charm."
+  type        = map(string)
+  default     = {}
+}
+
 variable "istio_k8s_platform" {
   description = "Platform value for istio-k8s (always merged into its config as 'platform', including an empty string)."
   type        = string
   default     = ""
+}
+
+variable "istio_ingress_k8s_ui_config" {
+  description = "Configuration for the UI ambient gateway (e.g. external_hostname)."
+  type        = map(string)
+  default     = {}
+}
+
+variable "istio_ingress_k8s_m2m_config" {
+  description = "Configuration for the M2M ambient gateway (e.g. external_hostname)."
+  type        = map(string)
+  default     = {}
 }
 
 # ---------------------------------------------------------------------------
@@ -78,18 +107,33 @@ variable "external_ui_hostname" {
   description = "External hostname for the UI ambient ingress gateway."
   type        = string
   nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.external_ui_hostname)) > 0
+    error_message = "external_ui_hostname must not be empty."
+  }
 }
 
 variable "external_m2m_hostname" {
   description = "External hostname for the M2M ambient ingress gateway."
   type        = string
   nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.external_m2m_hostname)) > 0
+    error_message = "external_m2m_hostname must not be empty."
+  }
 }
 
 variable "external_auth_hostname" {
   description = "External hostname for the iam Traefik ingress."
   type        = string
   nullable    = false
+
+  validation {
+    condition     = length(trimspace(var.external_auth_hostname)) > 0
+    error_message = "external_auth_hostname must not be empty."
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -113,6 +157,47 @@ variable "iam_model_uuid" {
   description = "UUID of an existing model to deploy the Identity Platform into (required when create_iam_model is false)."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.create_iam_model || var.iam_model_uuid != null
+    error_message = "iam_model_uuid must be provided when create_iam_model is false."
+  }
+}
+
+variable "enable_kratos_external_idp_integrator" {
+  description = "Deploy the Kratos External IdP Integrator (Google / Entra / etc.)."
+  type        = bool
+  default     = false
+}
+
+variable "kratos_external_idp_integrator" {
+  description = "Configuration for the Kratos External IdP Integrator (passed through to the iam product)."
+  type        = any
+  default     = {}
+}
+
+variable "hydra_revision" {
+  description = "Revision for the Hydra application."
+  type        = number
+  default     = null
+}
+
+variable "kratos_revision" {
+  description = "Revision for the Kratos application."
+  type        = number
+  default     = null
+}
+
+variable "login_ui_revision" {
+  description = "Revision for the Identity Platform Login UI application."
+  type        = number
+  default     = null
+}
+
+variable "traefik_config" {
+  description = "Configuration for the iam Traefik ingress (e.g. external_hostname)."
+  type        = map(string)
+  default     = {}
 }
 
 # ---------------------------------------------------------------------------
@@ -132,7 +217,7 @@ variable "model_uuid" {
 }
 
 variable "release" {
-  description = "MLflow release to deploy. Use 'latest' for latest tracks or '1.11' for pinned 1.11 tracks."
+  description = "MLflow release to deploy. Use 'latest' for latest tracks or '3.15' for pinned 3.15 tracks."
   type        = string
   default     = "latest"
 }
