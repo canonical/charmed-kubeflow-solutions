@@ -2,6 +2,29 @@
 # See LICENSE file for licensing details.
 
 # ===========================================================================
+# cos model: COS Lite observability stack. Its Grafana dashboards, Loki
+# logging and Prometheus remote-write offers are consumed cross-model by the
+# opentelemetry-collector-k8s deployed in the mlflow model.
+# ===========================================================================
+
+resource "juju_model" "cos" {
+  count = var.create_cos_model ? 1 : 0
+  name  = var.cos_model_name
+}
+
+locals {
+  cos_model_uuid = var.create_cos_model ? juju_model.cos[0].uuid : var.cos_model_uuid
+}
+
+module "cos" {
+  source = "git::https://github.com/canonical/observability-stack//terraform/cos-lite?ref=04ab6c618dbbec62292a052a61cdb402d80e5974"
+
+  model_uuid   = local.cos_model_uuid
+  channel      = var.cos_channel
+  internal_tls = false
+}
+
+# ===========================================================================
 # istio-system model: Istio ambient control plane (istio-k8s).
 # The control plane is deployed in its own model and its istio-ingress-config
 # endpoint is offered cross-model so the gateways in the mlflow model can
@@ -33,7 +56,8 @@ locals {
 }
 
 module "istio_k8s" {
-  source = "git::https://github.com/canonical/service-mesh//charms/istio-k8s/terraform?ref=7ee9a3d468dbc85ae6e1492de1ba2b83015e8870"
+  # Pinned to the track/istio/1.31 branch, whose module accepts 1.31/* channels.
+  source = "git::https://github.com/canonical/service-mesh//charms/istio-k8s/terraform?ref=63a66b199ecfc486283845cee187c2d97c90669d"
 
   model_uuid = local.istio_system_model_uuid
   app_name   = "istio-k8s"
@@ -115,16 +139,13 @@ module "mlflow" {
   s3_access_key_global = var.s3_access_key_global
   s3_secret_key_global = var.s3_secret_key_global
   s3_endpoint_global   = var.s3_endpoint_global
+  s3_config_global     = var.s3_config_global
 
-  # TODO: restore when the integration with COS is available in MLflow 3:
-  /*
-
-  enable_observability = var.enable_observability
-  dashboards_offer     = var.dashboards_offer
-  logging_offer        = var.logging_offer
-  metrics_offer        = var.metrics_offer
-
-  */
+  # Observability is always enabled and automatically wired to COS
+  enable_observability = true
+  dashboards_offer     = module.cos.offers.grafana_dashboards.url
+  logging_offer        = module.cos.offers.loki_logging.url
+  metrics_offer        = module.cos.offers.prometheus_receive_remote_write.url
 
   user_grants_across_workspaces = var.user_grants_across_workspaces
 }

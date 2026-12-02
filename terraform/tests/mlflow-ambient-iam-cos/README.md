@@ -1,61 +1,36 @@
-# kubeflow-ambient-iam deployment
+# mlflow-ambient-iam-cos: MLflow (ambient + IAM) with COS Lite observability
 
-End-to-end deployment that composes Charmed Kubeflow on the **Istio ambient**
-service mesh with the **Canonical Identity Platform** (IAM), wiring everything
-together across three Juju models in a single Terraform root:
+This test module deploys standalone [Charmed MLflow](https://charmhub.io/mlflow-server)
+on the Istio ambient mesh with the Canonical Identity Platform, together with the
+[COS Lite](https://charmhub.io/topics/canonical-observability-stack)
+observability stack. The MLflow observability component
+(opentelemetry-collector-k8s) is automatically enabled and wired to the COS Lite
+offers (Grafana dashboards, Loki logging, and Prometheus metrics).
 
-| Model          | Contents                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| `istio-system` | The Istio control plane (`istio-k8s`). Offers `istio-ingress-config` cross-model.           |
-| `iam`          | Hydra / Kratos / Login UI (`products/iam`). Offers Hydra `oauth` cross-model.                |
-| `kubeflow`     | Kubeflow apps + the two ambient gateways (`-ui` / `-m2m`) + beacon + the IAM auth charms.   |
+## Models
 
-## Architecture
+| Model | Contents |
+| ----- | -------- |
+| `mlflow` (default) | MLflow server, PostgreSQL, S3 integrator, ambient gateways + beacon, IAM auth charms, opentelemetry-collector-k8s |
+| `istio-system` (default) | istio-k8s (Istio ambient control plane) |
+| `iam` (default) | Hydra, Kratos, Identity Platform Login UI |
+| `iam-core` | Traefik, PostgreSQL, self-signed-certificates for the Identity Platform |
+| `cos` (default) | Alertmanager, Grafana, Loki, Prometheus, Traefik, Catalogue |
 
-```mermaid
-flowchart LR
-  subgraph istioSystem["model: istio-system"]
-    istiok8s[istio-k8s]
-  end
-  subgraph iam["model: iam"]
-    hydra[hydra]
-  end
-  subgraph kubeflow["model: kubeflow"]
-    ingUI[istio-ingress-k8s-ui]
-    ingM2M[istio-ingress-k8s-m2m]
-    beacon[istio-beacon-k8s]
-    o2p[oauth2-proxy]
-    rac[request-authentication-configurator]
-    apps[Kubeflow applications]
-  end
+## Basic usage
 
-  ingUI == istio_ingress_config offer ==> istiok8s
-  o2p == oauth offer ==> hydra
-  rac == oauth offer ==> hydra
-  o2p -- forward-auth --> ingUI
-  rac -- request-auth --> ingUI
-  rac -- request-auth --> ingM2M
-  apps -. service mesh .- beacon
+```bash
+terraform init
+terraform apply \
+  -var external_ui_hostname=ui.mlflow.com \
+  -var external_m2m_hostname=api.mlflow.com \
+  -var external_auth_hostname=auth.mlflow.com
 ```
 
-The deployment uses Istio ambient mesh with IAM authentication.
-
-## Cross-model wiring
-
-- `istio-k8s:istio-ingress-config` is offered from `istio-system` and consumed by
-  the UI gateway in `kubeflow` (`istio_ingress_config_offer_url`). The M2M gateway
-  is JWT-only and is intentionally not wired to it.
-- `hydra:oauth` is offered from `iam` and consumed by `oauth2-proxy` and
-  `request-authentication-configurator` in `kubeflow` (`oauth_offer_url`).
-
-## Notes
-
-- The `iam` product uses a **vendored, patched** copy of
-  `iam-bundle-integration` (see
-  `terraform-refactoring/vendor/iam-bundle-integration/`) so the Identity
-  Platform can compose in the same Terraform root as the rest of the deployment
-  on the Juju provider `1.x`.
-- Spark integration is not part of this deployment.
+> **Note:** `enable_observability` is always `true` in this module. The COS
+> offer URLs are derived automatically from the deployed COS Lite module.
+> For finer-grained overrides use the [`mlflow`](../../products/mlflow)
+> product directly.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -75,57 +50,51 @@ The deployment uses Istio ambient mesh with IAM authentication.
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
+| <a name="module_cos"></a> [cos](#module\_cos) | git::https://github.com/canonical/observability-stack//terraform/cos-lite | 04ab6c618dbbec62292a052a61cdb402d80e5974 |
 | <a name="module_iam"></a> [iam](#module\_iam) | ../../products/iam | n/a |
-| <a name="module_istio_k8s"></a> [istio\_k8s](#module\_istio\_k8s) | git::https://github.com/canonical/service-mesh//charms/istio-k8s/terraform | 7ee9a3d468dbc85ae6e1492de1ba2b83015e8870 |
+| <a name="module_istio_k8s"></a> [istio\_k8s](#module\_istio\_k8s) | git::https://github.com/canonical/service-mesh//charms/istio-k8s/terraform | 63a66b199ecfc486283845cee187c2d97c90669d |
 | <a name="module_mlflow"></a> [mlflow](#module\_mlflow) | ../../products/mlflow | n/a |
 
 ## Resources
 
 | Name | Type |
 | ---- | ---- |
-| [juju_integration.istio_k8s_jwks_ca_cert](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_model.istio_system](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/model) | resource |
-| [juju_offer.istio_ingress_config](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/offer) | resource |
+| [juju_model.cos](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/model) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_cos_channel"></a> [cos\_channel](#input\_cos\_channel) | Channel to deploy COS Lite applications from. | `string` | `"2/stable"` | no |
+| <a name="input_cos_model_name"></a> [cos\_model\_name](#input\_cos\_model\_name) | Name of the Juju model to create for COS. | `string` | `"cos"` | no |
+| <a name="input_cos_model_uuid"></a> [cos\_model\_uuid](#input\_cos\_model\_uuid) | UUID of an existing Juju model to deploy COS into (required when create\_cos\_model is false). | `string` | `null` | no |
+| <a name="input_create_cos_model"></a> [create\_cos\_model](#input\_create\_cos\_model) | Create a Juju model for the COS deployment. | `bool` | `true` | no |
 | <a name="input_create_iam_model"></a> [create\_iam\_model](#input\_create\_iam\_model) | Create the iam Juju model for the Identity Platform. | `bool` | `true` | no |
 | <a name="input_create_istio_system_model"></a> [create\_istio\_system\_model](#input\_create\_istio\_system\_model) | Create the istio-system Juju model for the Istio control plane (istio-k8s). | `bool` | `true` | no |
 | <a name="input_create_model"></a> [create\_model](#input\_create\_model) | Create the mlflow Juju model. | `bool` | `true` | no |
-| <a name="input_enable_kratos_external_idp_integrator"></a> [enable\_kratos\_external\_idp\_integrator](#input\_enable\_kratos\_external\_idp\_integrator) | Deploy the Kratos External IdP Integrator (Google / Entra / etc.). | `bool` | `false` | no |
 | <a name="input_external_auth_hostname"></a> [external\_auth\_hostname](#input\_external\_auth\_hostname) | External hostname for the iam Traefik ingress. | `string` | n/a | yes |
 | <a name="input_external_m2m_hostname"></a> [external\_m2m\_hostname](#input\_external\_m2m\_hostname) | External hostname for the M2M ambient ingress gateway. | `string` | n/a | yes |
 | <a name="input_external_ui_hostname"></a> [external\_ui\_hostname](#input\_external\_ui\_hostname) | External hostname for the UI ambient ingress gateway. | `string` | n/a | yes |
-| <a name="input_hydra_revision"></a> [hydra\_revision](#input\_hydra\_revision) | Revision for the Hydra application. | `number` | `null` | no |
 | <a name="input_iam_model_name"></a> [iam\_model\_name](#input\_iam\_model\_name) | Name of the iam model to create. | `string` | `"iam"` | no |
 | <a name="input_iam_model_uuid"></a> [iam\_model\_uuid](#input\_iam\_model\_uuid) | UUID of an existing model to deploy the Identity Platform into (required when create\_iam\_model is false). | `string` | `null` | no |
-| <a name="input_istio_ingress_k8s_m2m_config"></a> [istio\_ingress\_k8s\_m2m\_config](#input\_istio\_ingress\_k8s\_m2m\_config) | Configuration for the M2M ambient gateway (e.g. external\_hostname). | `map(string)` | `{}` | no |
-| <a name="input_istio_ingress_k8s_ui_config"></a> [istio\_ingress\_k8s\_ui\_config](#input\_istio\_ingress\_k8s\_ui\_config) | Configuration for the UI ambient gateway (e.g. external\_hostname). | `map(string)` | `{}` | no |
-| <a name="input_istio_k8s_channel"></a> [istio\_k8s\_channel](#input\_istio\_k8s\_channel) | Channel for the istio-k8s control plane charm. Use dev/edge: it exposes jwks-ca-cert and matches the gateways' istio-ingress-config version (2/* predates these). | `string` | `"dev/edge"` | no |
-| <a name="input_istio_k8s_config"></a> [istio\_k8s\_config](#input\_istio\_k8s\_config) | Configuration for the istio-k8s control plane charm. | `map(string)` | `{}` | no |
+| <a name="input_istio_k8s_channel"></a> [istio\_k8s\_channel](#input\_istio\_k8s\_channel) | Channel for the istio-k8s control plane charm. Must be on the 1.31 track (enforced by the pinned upstream module) and match the gateways' istio-ingress-config version. | `string` | `"1.31/stable"` | no |
 | <a name="input_istio_k8s_platform"></a> [istio\_k8s\_platform](#input\_istio\_k8s\_platform) | Platform value for istio-k8s (always merged into its config as 'platform', including an empty string). | `string` | `""` | no |
-| <a name="input_istio_k8s_revision"></a> [istio\_k8s\_revision](#input\_istio\_k8s\_revision) | Revision for the istio-k8s control plane charm. | `number` | `null` | no |
 | <a name="input_istio_system_model_name"></a> [istio\_system\_model\_name](#input\_istio\_system\_model\_name) | Name of the istio-system model to create. | `string` | `"istio-system"` | no |
 | <a name="input_istio_system_model_uuid"></a> [istio\_system\_model\_uuid](#input\_istio\_system\_model\_uuid) | UUID of an existing model to deploy istio-k8s into (required when create\_istio\_system\_model is false). | `string` | `null` | no |
-| <a name="input_kratos_external_idp_integrator"></a> [kratos\_external\_idp\_integrator](#input\_kratos\_external\_idp\_integrator) | Configuration for the Kratos External IdP Integrator (passed through to the iam product). | `any` | `{}` | no |
-| <a name="input_kratos_revision"></a> [kratos\_revision](#input\_kratos\_revision) | Revision for the Kratos application. | `number` | `null` | no |
-| <a name="input_login_ui_revision"></a> [login\_ui\_revision](#input\_login\_ui\_revision) | Revision for the Identity Platform Login UI application. | `number` | `null` | no |
 | <a name="input_model_uuid"></a> [model\_uuid](#input\_model\_uuid) | UUID of an existing mlflow model (required when create\_model is false). | `string` | `null` | no |
-| <a name="input_release"></a> [release](#input\_release) | MLflow release to deploy. Use 'latest' for latest tracks or '3.15' for pinned 3.15 tracks. | `string` | `"latest"` | no |
+| <a name="input_release"></a> [release](#input\_release) | MLflow release to deploy. Use 'latest' for latest tracks or '1.11' for pinned 1.11 tracks. | `string` | `"latest"` | no |
 | <a name="input_risk"></a> [risk](#input\_risk) | Charm channel risk level to deploy (stable, candidate, beta, edge). | `string` | `"edge"` | no |
 | <a name="input_s3_access_key_global"></a> [s3\_access\_key\_global](#input\_s3\_access\_key\_global) | S3 access key for the shared object storage integration | `string` | `""` | no |
 | <a name="input_s3_bucket_global"></a> [s3\_bucket\_global](#input\_s3\_bucket\_global) | S3 bucket for the shared object storage integration | `string` | `""` | no |
 | <a name="input_s3_endpoint_global"></a> [s3\_endpoint\_global](#input\_s3\_endpoint\_global) | S3 endpoint for the shared object storage integration | `string` | `""` | no |
 | <a name="input_s3_secret_key_global"></a> [s3\_secret\_key\_global](#input\_s3\_secret\_key\_global) | S3 secret key for the shared object storage integration | `string` | `""` | no |
-| <a name="input_traefik_config"></a> [traefik\_config](#input\_traefik\_config) | Configuration for the iam Traefik ingress (e.g. external\_hostname). | `map(string)` | `{}` | no |
 | <a name="input_user_grants_across_workspaces"></a> [user\_grants\_across\_workspaces](#input\_user\_grants\_across\_workspaces) | Grants for all MLflow users across MLflow workspaces in terms of data-integrator instances,<br/>with each item of a list representing grants across all workspaces for a given user, and<br/>with each key representing the instance's name and the corresponding value the respective<br/>instance's relevant configurations for MLflow | <pre>map(object({<br/>    entity_name        = string<br/>    entity_permissions = string<br/>  }))</pre> | `{}` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_cos_model_uuid"></a> [cos\_model\_uuid](#output\_cos\_model\_uuid) | UUID of the cos model hosting COS Lite. |
 | <a name="output_iam_model_uuid"></a> [iam\_model\_uuid](#output\_iam\_model\_uuid) | UUID of the iam model hosting the Canonical Identity Platform. |
 | <a name="output_istio_ingress_config_offer_url"></a> [istio\_ingress\_config\_offer\_url](#output\_istio\_ingress\_config\_offer\_url) | Cross-model offer URL of istio-k8s:istio-ingress-config consumed by the mlflow gateways. |
 | <a name="output_istio_system_model_uuid"></a> [istio\_system\_model\_uuid](#output\_istio\_system\_model\_uuid) | UUID of the istio-system model hosting the Istio control plane. |

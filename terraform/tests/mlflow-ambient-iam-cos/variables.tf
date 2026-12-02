@@ -2,6 +2,39 @@
 # See LICENSE file for licensing details.
 
 # ---------------------------------------------------------------------------
+# COS settings
+# ---------------------------------------------------------------------------
+
+variable "create_cos_model" {
+  description = "Create a Juju model for the COS deployment."
+  type        = bool
+  default     = true
+}
+
+variable "cos_model_uuid" {
+  description = "UUID of an existing Juju model to deploy COS into (required when create_cos_model is false)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.create_cos_model || var.cos_model_uuid != null
+    error_message = "cos_model_uuid must be provided when create_cos_model is false."
+  }
+}
+
+variable "cos_model_name" {
+  description = "Name of the Juju model to create for COS."
+  type        = string
+  default     = "cos"
+}
+
+variable "cos_channel" {
+  description = "Channel to deploy COS Lite applications from."
+  type        = string
+  default     = "2/stable"
+}
+
+# ---------------------------------------------------------------------------
 # istio-system (control plane) settings
 # ---------------------------------------------------------------------------
 
@@ -30,9 +63,9 @@ variable "istio_system_model_uuid" {
 }
 
 variable "istio_k8s_channel" {
-  description = "Channel for the istio-k8s control plane charm. Use dev/edge: it exposes jwks-ca-cert and matches the gateways' istio-ingress-config version (2/* predates these)."
+  description = "Channel for the istio-k8s control plane charm. Must be on the 1.31 track (enforced by the pinned upstream module) and match the gateways' istio-ingress-config version."
   type        = string
-  default     = "dev/edge"
+  default     = "1.31/stable"
   nullable    = false
 }
 
@@ -195,39 +228,6 @@ variable "risk" {
   default     = "edge"
 }
 
-# ---------------------------------------------------------------------------
-# Observability (optional; wire to an external COS via offer URLs)
-# ---------------------------------------------------------------------------
-
-# TODO: restore when the integration with COS is available in MLflow 3:
-/*
-
-variable "enable_observability" {
-  description = "Enable observability wiring to an external COS deployment."
-  type        = bool
-  default     = false
-}
-
-variable "dashboards_offer" {
-  description = "Offer URL for COS Grafana dashboards."
-  type        = string
-  default     = null
-}
-
-variable "logging_offer" {
-  description = "Offer URL for COS Loki logging."
-  type        = string
-  default     = null
-}
-
-variable "metrics_offer" {
-  description = "Offer URL for COS Prometheus remote-write."
-  type        = string
-  default     = null
-}
-
-*/
-
 # Object storage (shared/global S3 integrator) variables
 
 variable "s3_secret_key_global" {
@@ -254,6 +254,12 @@ variable "s3_bucket_global" {
   description = "S3 bucket for the shared object storage integration"
   type        = string
   default     = ""
+}
+
+variable "s3_config_global" {
+  description = "Configuration for the shared s3-integrator application"
+  type        = map(string)
+  default     = {}
 }
 
 variable "user_grants_across_workspaces" {

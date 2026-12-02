@@ -1,6 +1,11 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+output "cos_model_uuid" {
+  description = "UUID of the cos model hosting COS Lite."
+  value       = local.cos_model_uuid
+}
+
 output "istio_system_model_uuid" {
   description = "UUID of the istio-system model hosting the Istio control plane."
   value       = local.istio_system_model_uuid
