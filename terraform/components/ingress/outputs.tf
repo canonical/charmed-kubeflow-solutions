@@ -22,7 +22,7 @@ output "provides" {
   value = merge({
     istio_ingress_k8s_ui = {
       gateway                 = { name = local.ui_name, endpoint = "gateway" }
-      ingress                 = { name = local.ui_name, endpoint = "ingress-unauthenticated" }
+      ingress                 = { name = local.ui_name, endpoint = "ingress" }
       ingress_unauthenticated = { name = local.ui_name, endpoint = "ingress-unauthenticated" }
       istio_ingress_route     = { name = local.ui_name, endpoint = "istio-ingress-route" }
       gateway_metadata        = { name = local.ui_name, endpoint = "gateway-metadata" }
@@ -30,7 +30,7 @@ output "provides" {
     }
     istio_ingress_k8s_m2m = local.deploy_m2m ? {
       gateway                 = { name = local.m2m_name, endpoint = "gateway" }
-      ingress                 = { name = local.m2m_name, endpoint = "ingress-unauthenticated" }
+      ingress                 = { name = local.m2m_name, endpoint = "ingress" }
       ingress_unauthenticated = { name = local.m2m_name, endpoint = "ingress-unauthenticated" }
       istio_ingress_route     = { name = local.m2m_name, endpoint = "istio-ingress-route" }
       gateway_metadata        = { name = local.m2m_name, endpoint = "gateway-metadata" }
