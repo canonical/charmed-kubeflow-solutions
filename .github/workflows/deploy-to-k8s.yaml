@@ -24,9 +24,11 @@ jobs:
   deploy-solution:
     name: Deploy to Canonical K8s
     runs-on: ["self-hosted-linux-amd64-noble-xlarge"]
+    timeout-minutes: 150
 
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         bundle:
           - module: kubeflow-mlflow
@@ -118,6 +120,7 @@ jobs:
           terraform --version
 
       - name: Deploy solution
+        timeout-minutes: 45
         run: |
           if [[ '${{ github.event_name }}' != 'pull_request' ]]; then
             git checkout '${{ env.CKF_BRANCH }}'
@@ -135,11 +138,23 @@ jobs:
 
           tox -c ./modules/${{ matrix.bundle.module }} -e test_deployment -- -vv -s $RISK_ARG $TF_VARS_ARG $PLATFORM_ARG
 
+      - name: Clone UATs repository
+        timeout-minutes: 75
+        run: |
+          git clone https://github.com/canonical/charmed-kubeflow-uats.git ${{ github.workspace }}/charmed-kubeflow-uats
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
+          git checkout ${{ env.UATS_BRANCH }}
+
+      - name: Preload Images into Containerd Cache
+        uses: ./.github/actions/preload-images
+        with:
+          images-file: ${{ github.workspace }}/charmed-kubeflow-uats/assets/test.images.yaml
+          ctr-command: sudo /snap/k8s/current/bin/ctr --address /run/containerd/containerd.sock --namespace k8s.io
+          pull-extra-args: --hosts-dir /etc/containerd/hosts.d
+
       - name: Run UATs
         run: |
-          git clone https://github.com/canonical/charmed-kubeflow-uats.git ~/charmed-kubeflow-uats
-          cd ~/charmed-kubeflow-uats
-          git checkout ${{ env.UATS_BRANCH }}
+          cd ${{ github.workspace }}/charmed-kubeflow-uats	  
           tox -e ${{ matrix.bundle.uats.env }} -- ${{ matrix.bundle.uats.extra-args }}
 
       # On failure, capture debugging resources

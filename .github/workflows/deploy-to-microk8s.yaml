@@ -27,6 +27,7 @@ jobs:
 
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         bundle:
           - module: kubeflow-mlflow
@@ -148,6 +149,7 @@ jobs:
           terraform --version
 
       - name: Deploy solution
+        timeout-minutes: 45
         run: |
           if [[ '${{ github.event_name }}' != 'pull_request' ]]; then
             git checkout '${{ env.CKF_BRANCH }}'
@@ -168,11 +170,23 @@ jobs:
 
           tox -c ./modules/${{ matrix.bundle.module }} -e test_deployment -- -vv -s $RISK_ARG $CNI_ARGS $PLATFORM_ARG --pss ${{ matrix.pod-security-standards.policy }} $TF_VARS_ARG
 
-      - name: Run UATs
+      - name: Clone UATs repository
         run: |
-          git clone https://github.com/canonical/charmed-kubeflow-uats.git ~/charmed-kubeflow-uats
-          cd ~/charmed-kubeflow-uats
+          git clone https://github.com/canonical/charmed-kubeflow-uats.git ${{ github.workspace }}/charmed-kubeflow-uats
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
           git checkout ${{ env.UATS_BRANCH }}
+
+      - name: Preload Images into Containerd Cache
+        uses: ./.github/actions/preload-images
+        with:
+          image-list: ${{ github.workspace }}/charmed-kubeflow-uats/assets/test.images.txt
+          ctr-command: sudo microk8s ctr --namespace k8s.io
+          pull-extra-args: --hosts-dir /var/snap/microk8s/current/args/certs.d
+
+      - name: Run UATs
+        timeout-minutes: 75
+        run: |
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
           tox -e ${{ matrix.bundle.uats.env }} -- --security-policy ${{ matrix.pod-security-standards.policy }} ${{ matrix.bundle.uats.extra-args }}
 
       # On failure, capture debugging resources
