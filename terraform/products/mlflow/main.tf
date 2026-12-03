@@ -207,7 +207,7 @@ module "data_integrator_integrations" {
 }
 
 module "observability" {
-  count = var.enable_observability ? 1 : 0
+  count      = var.enable_observability ? 1 : 0
   depends_on = [module.istio, module.ingress, module.iam, module.mlflow]
 
   source = "../../components/observability"

@@ -24,8 +24,7 @@ locals {
 
   # MLflow Component
   # TODO: restore this when MLflow 3 is promoted to all risks on the latest track and to "3.15/stable":
-  # mlflow_channel = var.release == "1.11" ? "3.15/${var.risk}" : "latest/${var.risk}"
-  mlflow_channel = "latest/edge"
+  mlflow_channel = var.release == "1.11" ? "3.15/${var.risk}" : "latest/${var.risk}"
 
   # SPIFFE principal of the platform namespace's waypoint proxy, required by
   # mlflow-server's `istio_waypoint_principal` config when related over
