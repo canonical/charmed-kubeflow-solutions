@@ -36,6 +36,11 @@ def pytest_addoption(parser):
         help="Enable to deploy also MLflow",
     )
     parser.addoption(
+        "--enable-cos",
+        action="store_true",
+        help="Deploy also COS Lite (only for standalone MLflow with IAM)",
+    )
+    parser.addoption(
         "--enable-feast",
         action="store_true",
         help="Enable to deploy also Feast",
@@ -153,9 +158,15 @@ def hostname_ui(model_name):
 @pytest.fixture(scope="module")
 def solution_module_path(request, is_mlflow_standalone) -> str:
     """Path to the Terraform root module to apply for the selected auth stack."""
+    if request.config.getoption("--enable-cos") and (
+        not is_mlflow_standalone or request.config.getoption("--auth-type") != "iam"
+    ):
+        raise pytest.UsageError(
+            "--enable-cos requires --disable-kubeflow --enable-mlflow --auth-type=iam"
+        )
     if request.config.getoption("--auth-type") == "iam":
         if is_mlflow_standalone:
-            return "./../tests/mlflow-ambient-iam"
+            return "./../tests/mlflow-ambient-iam-cos"
         return "./../tests/kubeflow-ambient-iam"
     return "./../products/kubeflow"
 
@@ -245,7 +256,7 @@ def tf_vars(
 ) -> list[str]:
     """Overall Terraform module customization."""
     if request.config.getoption("--auth-type") == "iam":
-        # The kubeflow-ambient-iam and mlflow-ambient-iam roots always use ambient + iam and let
+        # The kubeflow-ambient-iam and mlflow-ambient-iam-cos roots always use ambient + iam and let
         # Terraform create the istio-system, iam and iam-core models. Only the kubeflow/mlflow
         # model is pre-created by the test and referenced via model_uuid.
         return (

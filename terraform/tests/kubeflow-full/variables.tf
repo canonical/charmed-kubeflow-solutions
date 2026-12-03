@@ -2,6 +2,48 @@
 # See LICENSE file for licensing details.
 
 # ---------------------------------------------------------------------------
+# Juju provider and proxy settings
+# ---------------------------------------------------------------------------
+
+variable "JUJU_CONTROLLER_IPS" {
+  type        = string
+  description = "Juju controller IP addresses, comma separated"
+}
+
+variable "JUJU_USERNAME" {
+  type        = string
+  description = "Username for the juju controller"
+}
+
+variable "JUJU_PASSWORD" {
+  type        = string
+  description = "Password for the juju controller"
+}
+
+variable "JUJU_CA_CERTIFICATE" {
+  type        = string
+  description = "Juju controller CA certificate"
+}
+
+variable "http_proxy" {
+  description = "Value of the http_proxy environment variable"
+  type        = string
+  default     = ""
+}
+
+variable "https_proxy" {
+  description = "Value of the https_proxy environment variable"
+  type        = string
+  default     = ""
+}
+
+variable "no_proxy" {
+  description = "Value of the no_proxy environment variable"
+  type        = string
+  default     = ""
+}
+
+# ---------------------------------------------------------------------------
 # istio-system (control plane) settings
 # ---------------------------------------------------------------------------
 
@@ -168,23 +210,57 @@ variable "traefik_config" {
 }
 
 # ---------------------------------------------------------------------------
-# MLflow settings
+# COS Settings
+# ---------------------------------------------------------------------------
+
+variable "create_cos_model" {
+  description = "Create a Juju model for the COS deployment"
+  type        = bool
+  default     = true
+}
+
+variable "cos_model_uuid" {
+  description = "UUID of an existing Juju model to deploy COS into (required when create_cos_model is false)"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.create_cos_model || var.cos_model_uuid != null
+    error_message = "cos_model_uuid must be provided when create_cos_model is false."
+  }
+}
+
+variable "cos_model_name" {
+  description = "Name of the Juju model to create for COS"
+  type        = string
+  default     = "cos"
+}
+
+variable "cos_channel" {
+  description = "Channel to deploy COS Lite applications from"
+  type        = string
+  default     = "2/stable"
+}
+
+
+# ---------------------------------------------------------------------------
+# kubeflow settings
 # ---------------------------------------------------------------------------
 
 variable "create_model" {
-  description = "Create the mlflow Juju model."
+  description = "Create the kubeflow Juju model."
   type        = bool
   default     = true
 }
 
 variable "model_uuid" {
-  description = "UUID of an existing mlflow model (required when create_model is false)."
+  description = "UUID of an existing kubeflow model (required when create_model is false)."
   type        = string
   default     = null
 }
 
 variable "release" {
-  description = "MLflow release to deploy. Use 'latest' for latest tracks or '3.15' for pinned 3.15 tracks."
+  description = "Kubeflow release to deploy. Use 'latest' for latest tracks or '1.11' for pinned 1.11 tracks."
   type        = string
   default     = "latest"
 }
@@ -195,40 +271,95 @@ variable "risk" {
   default     = "edge"
 }
 
-# ---------------------------------------------------------------------------
-# Observability (optional; wire to an external COS via offer URLs)
-# ---------------------------------------------------------------------------
+variable "enable_kfp" {
+  description = "Deploy Kubeflow Pipelines."
+  type        = bool
+  default     = true
+}
 
-# TODO: restore when the integration with COS is available in MLflow 3:
-/*
+variable "enable_katib" {
+  description = "Deploy Katib."
+  type        = bool
+  default     = true
+}
 
-variable "enable_observability" {
-  description = "Enable observability wiring to an external COS deployment."
+variable "enable_notebooks" {
+  description = "Deploy Notebooks."
+  type        = bool
+  default     = true
+}
+
+variable "enable_tensorboard" {
+  description = "Deploy Tensorboard."
+  type        = bool
+  default     = true
+}
+
+variable "enable_training_v1" {
+  description = "Deploy the v1 Training Operator."
+  type        = bool
+  default     = true
+}
+
+variable "enable_training_v2" {
+  description = "Deploy the v2 Kubeflow Trainer."
   type        = bool
   default     = false
 }
 
-variable "dashboards_offer" {
-  description = "Offer URL for COS Grafana dashboards."
-  type        = string
-  default     = null
+variable "enable_mlflow" {
+  description = "Deploy MLflow."
+  type        = bool
+  default     = false
 }
 
-variable "logging_offer" {
-  description = "Offer URL for COS Loki logging."
-  type        = string
-  default     = null
+variable "enable_kserve" {
+  description = "Deploy KServe."
+  type        = bool
+  default     = true
 }
 
-variable "metrics_offer" {
-  description = "Offer URL for COS Prometheus remote-write."
-  type        = string
-  default     = null
+variable "enable_feast" {
+  description = "Deploy Feast."
+  type        = bool
+  default     = false
 }
 
-*/
+variable "kserve_controller_config" {
+  description = "Configuration for the kserve-controller application (e.g. domain-name)."
+  type        = map(string)
+  default     = {}
+}
+
+variable "kubeflow_profiles_security_policy" {
+  description = "Security policy for pod security standards enforced in user workloads. Only `privileged` and `baseline` are supported"
+  type        = string
+  default     = "privileged"
+
+  validation {
+    condition     = contains(["baseline", "privileged"], var.kubeflow_profiles_security_policy)
+    error_message = "Valid values for var.kubeflow_profiles_security_policy are (baseline, privileged)."
+  }
+}
+
+variable "github_profiles_automator_config" {
+  description = "Configuration for the github-profiles-automator charm (e.g. repository and PMR path)."
+  type        = map(string)
+  default     = {}
+}
 
 # Object storage (shared/global S3 integrator) variables
+
+variable "object_storage_mode" {
+  description = "Object storage backend for KFP and MLflow: 'minio' (in-cluster minio charm via the object-storage relation) or 'S3' (external s3-integrator via the s3-credentials relation)"
+  type        = string
+  default     = "S3"
+
+  validation {
+    condition     = contains(["minio", "S3"], var.object_storage_mode)
+    error_message = "Valid values for object_storage_mode are ('minio', 'S3')."
+  }
+}
 
 variable "s3_secret_key_global" {
   description = "S3 secret key for the shared object storage integration"
@@ -256,16 +387,8 @@ variable "s3_bucket_global" {
   default     = ""
 }
 
-variable "user_grants_across_workspaces" {
-  description = <<-EOT
-    Grants for all MLflow users across MLflow workspaces in terms of data-integrator instances,
-    with each item of a list representing grants across all workspaces for a given user, and
-    with each key representing the instance's name and the corresponding value the respective
-    instance's relevant configurations for MLflow
-  EOT
-  type = map(object({
-    entity_name        = string
-    entity_permissions = string
-  }))
-  default = {}
+variable "s3_config_global" {
+  description = "Configuration for the shared s3-integrator application (e.g. region)"
+  type        = map(string)
+  default     = {}
 }

@@ -2,15 +2,44 @@
 # See LICENSE file for licensing details.
 
 # ===========================================================================
+# cos model: COS Lite. Its Grafana, Loki and Prometheus offers are consumed
+# cross-model by opentelemetry-collector-k8s in the kubeflow model.
+# ===========================================================================
+
+resource "juju_model" "cos" {
+  count = var.create_cos_model ? 1 : 0
+  name  = var.cos_model_name
+  config = {
+    juju-http-proxy  = var.http_proxy
+    juju-https-proxy = var.https_proxy
+    juju-no-proxy    = var.no_proxy
+  }
+}
+
+module "cos" {
+  source = "git::https://github.com/canonical/observability-stack//terraform/cos-lite?ref=04ab6c618dbbec62292a052a61cdb402d80e5974"
+
+  model_uuid   = var.create_cos_model ? juju_model.cos[0].uuid : var.cos_model_uuid
+  channel      = var.cos_channel
+  internal_tls = false
+}
+
+# ===========================================================================
 # istio-system model: Istio ambient control plane (istio-k8s).
 # The control plane is deployed in its own model and its istio-ingress-config
-# endpoint is offered cross-model so the gateways in the mlflow model can
+# endpoint is offered cross-model so the gateways in the kubeflow model can
 # attach to it.
 # ===========================================================================
 
 resource "juju_model" "istio_system" {
   count = var.create_istio_system_model ? 1 : 0
   name  = var.istio_system_model_name
+
+  config = {
+    juju-http-proxy  = var.http_proxy
+    juju-https-proxy = var.https_proxy
+    juju-no-proxy    = var.no_proxy
+  }
 }
 
 locals {
@@ -25,6 +54,10 @@ locals {
   istio_ingress_k8s_m2m_config = merge(
     var.istio_ingress_k8s_m2m_config,
     var.external_m2m_hostname != null ? { external_hostname = var.external_m2m_hostname } : {}
+  )
+  kserve_controller_config = merge(
+    var.kserve_controller_config,
+    var.external_m2m_hostname != null ? { "domain-name" = var.external_m2m_hostname } : {}
   )
   traefik_config = merge(
     var.traefik_config,
@@ -69,7 +102,7 @@ resource "juju_integration" "istio_k8s_jwks_ca_cert" {
 # ===========================================================================
 # iam model: Canonical Identity Platform (Hydra / Kratos / Login UI).
 # Exposes oauth_offer_url (Hydra oauth), consumed cross-model by oauth2-proxy
-# and request-authentication-configurator in the mlflow model.
+# and request-authentication-configurator in the kubeflow model.
 # ===========================================================================
 
 module "iam" {
@@ -90,17 +123,22 @@ module "iam" {
 }
 
 # ===========================================================================
-# MLflow model: MLflow application + the two ambient gateways + beacon +
+# kubeflow model: Kubeflow applications + the two ambient gateways + beacon +
 # the IAM auth stack. Consumes the istio-system and iam offers cross-model.
 # ===========================================================================
 
-module "mlflow" {
-  source = "../../products/mlflow"
+module "kubeflow" {
+  source = "../../products/kubeflow"
+
+  http_proxy  = var.http_proxy
+  https_proxy = var.https_proxy
+  no_proxy    = var.no_proxy
 
   release      = var.release
   risk         = var.risk
   create_model = var.create_model
   model_uuid   = var.model_uuid
+  auth_type    = "iam"
 
   # Cross-model wiring
   istio_ingress_config_offer_url = juju_offer.istio_ingress_config.url
@@ -111,20 +149,31 @@ module "mlflow" {
   istio_ingress_k8s_ui_config  = local.istio_ingress_k8s_ui_config
   istio_ingress_k8s_m2m_config = local.istio_ingress_k8s_m2m_config
 
+  enable_kfp         = var.enable_kfp
+  enable_katib       = var.enable_katib
+  enable_notebooks   = var.enable_notebooks
+  enable_tensorboard = var.enable_tensorboard
+  enable_training_v1 = var.enable_training_v1
+  enable_training_v2 = var.enable_training_v2
+  enable_mlflow      = var.enable_mlflow
+  enable_kserve      = var.enable_kserve
+  enable_feast       = var.enable_feast
+
+  kserve_controller_config          = local.kserve_controller_config
+  kubeflow_profiles_security_policy = var.kubeflow_profiles_security_policy
+
+  object_storage_mode  = var.object_storage_mode
   s3_bucket_global     = var.s3_bucket_global
   s3_access_key_global = var.s3_access_key_global
   s3_secret_key_global = var.s3_secret_key_global
   s3_endpoint_global   = var.s3_endpoint_global
+  s3_config_global     = var.s3_config_global
 
-  # TODO: restore when the integration with COS is available in MLflow 3:
-  /*
+  github_profiles_automator_config = var.github_profiles_automator_config
 
-  enable_observability = var.enable_observability
-  dashboards_offer     = var.dashboards_offer
-  logging_offer        = var.logging_offer
-  metrics_offer        = var.metrics_offer
-
-  */
-
-  user_grants_across_workspaces = var.user_grants_across_workspaces
+  # Observability is always enabled and wired to the COS Lite deployed above.
+  enable_observability = true
+  dashboards_offer     = module.cos.offers.grafana_dashboards.url
+  logging_offer        = module.cos.offers.loki_logging.url
+  metrics_offer        = module.cos.offers.prometheus_receive_remote_write.url
 }

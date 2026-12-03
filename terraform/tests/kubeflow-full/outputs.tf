@@ -7,7 +7,7 @@ output "istio_system_model_uuid" {
 }
 
 output "istio_ingress_config_offer_url" {
-  description = "Cross-model offer URL of istio-k8s:istio-ingress-config consumed by the mlflow gateways."
+  description = "Cross-model offer URL of istio-k8s:istio-ingress-config consumed by the kubeflow gateways."
   value       = juju_offer.istio_ingress_config.url
 }
 
@@ -17,6 +17,6 @@ output "iam_model_uuid" {
 }
 
 output "oauth_offer_url" {
-  description = "Cross-model offer URL of hydra:oauth consumed by the mlflow IAM auth charms."
+  description = "Cross-model offer URL of hydra:oauth consumed by the kubeflow IAM auth charms."
   value       = module.iam.oauth_offer_url
 }
