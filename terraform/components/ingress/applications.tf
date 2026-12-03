@@ -14,7 +14,7 @@ locals {
 }
 
 module "istio_ingress_k8s_ui" {
-  source = "git::https://github.com/canonical/service-mesh//charms/istio-ingress-k8s/terraform?ref=7ee9a3d468dbc85ae6e1492de1ba2b83015e8870"
+  source = "git::https://github.com/canonical/service-mesh//charms/istio-ingress-k8s/terraform?ref=f3c7cd585a5a2a8e36bc750274c48bd5f431051f"
 
   model_uuid  = var.model_uuid
   app_name    = var.istio_ingress_k8s_ui.app_name
@@ -27,7 +27,7 @@ module "istio_ingress_k8s_ui" {
 
 module "istio_ingress_k8s_m2m" {
   count  = local.deploy_m2m ? 1 : 0
-  source = "git::https://github.com/canonical/service-mesh//charms/istio-ingress-k8s/terraform?ref=7ee9a3d468dbc85ae6e1492de1ba2b83015e8870"
+  source = "git::https://github.com/canonical/service-mesh//charms/istio-ingress-k8s/terraform?ref=f3c7cd585a5a2a8e36bc750274c48bd5f431051f"
 
   model_uuid  = var.model_uuid
   app_name    = local.m2m_config.app_name
