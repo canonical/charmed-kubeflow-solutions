@@ -51,11 +51,9 @@ jobs:
             uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
           - product: kubeflow-feast
             uats-env: feast-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
           # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
           - product: kubeflow-mlflow
             uats-env: mlflow-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
           # TO BE RE-ENABLED USING LATEST SPARK
           # - product: kubeflow-spark
           #   uats-env: spark-remote
@@ -64,12 +62,12 @@ jobs:
             auth-type: iam
             pod-security-standards: privileged
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
           - product: kubeflow-standalone
             auth-type: iam
             pod-security-standards: baseline
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
           - product: mlflow-standalone-cos
             service-mesh-type: ambient
             auth-type: iam
