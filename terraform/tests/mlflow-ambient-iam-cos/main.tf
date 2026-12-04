@@ -8,15 +8,16 @@
 # ===========================================================================
 
 resource "juju_model" "cos" {
-  count = var.create_cos_model ? 1 : 0
+  count = var.enable_cos && var.create_cos_model ? 1 : 0
   name  = var.cos_model_name
 }
 
 locals {
-  cos_model_uuid = var.create_cos_model ? juju_model.cos[0].uuid : var.cos_model_uuid
+  cos_model_uuid = !var.enable_cos ? null : (var.create_cos_model ? juju_model.cos[0].uuid : var.cos_model_uuid)
 }
 
 module "cos" {
+  count  = var.enable_cos ? 1 : 0
   source = "git::https://github.com/canonical/observability-stack//terraform/cos-lite?ref=04ab6c618dbbec62292a052a61cdb402d80e5974"
 
   model_uuid   = local.cos_model_uuid
@@ -141,11 +142,11 @@ module "mlflow" {
   s3_endpoint_global   = var.s3_endpoint_global
   s3_config_global     = var.s3_config_global
 
-  # Observability is always enabled and automatically wired to COS
-  enable_observability = true
-  dashboards_offer     = module.cos.offers.grafana_dashboards.url
-  logging_offer        = module.cos.offers.loki_logging.url
-  metrics_offer        = module.cos.offers.prometheus_receive_remote_write.url
+  # Observability is enabled only when COS is deployed, and wired to it
+  enable_observability = var.enable_cos
+  dashboards_offer     = var.enable_cos ? module.cos[0].offers.grafana_dashboards.url : null
+  logging_offer        = var.enable_cos ? module.cos[0].offers.loki_logging.url : null
+  metrics_offer        = var.enable_cos ? module.cos[0].offers.prometheus_receive_remote_write.url : null
 
   user_grants_across_workspaces = var.user_grants_across_workspaces
 }
