@@ -34,8 +34,8 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 step "Installing snaps"
-sudo snap install k8s --classic --channel=1.32-classic/stable
-sudo snap install kubectl --classic --channel=1.32/stable
+sudo snap install k8s --classic --channel=1.36-classic/stable
+sudo snap install kubectl --classic --channel=1.36/stable
 sudo snap install juju --channel=3.6/stable
 sudo snap install terraform --classic --channel=latest/stable
 sudo snap install yq
