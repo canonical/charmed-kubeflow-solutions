@@ -24,6 +24,8 @@ S3_ACCESS_KEY=${S3_ACCESS_KEY:-foo}
 S3_SECRET_KEY=${S3_SECRET_KEY:-bar}
 # Optional: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, to pull images from Docker Hub with an
 # account rather than anonymously. Only used when bootstrapping the cluster.
+# K8S_CHANNEL, KUBECTL_CHANNEL and JUJU_CHANNEL default to the versions in the CI's Concierge
+# configuration (.github/concierge.yaml), so they stay in sync with it.
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 step() { printf '\n==> %s\n' "$*"; }
@@ -34,11 +36,15 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 step "Installing snaps"
-sudo snap install k8s --classic --channel=1.36-classic/stable
-sudo snap install kubectl --classic --channel=1.36/stable
-sudo snap install juju --channel=3.6/stable
-sudo snap install terraform --classic --channel=latest/stable
 sudo snap install yq
+CONCIERGE_CONFIG="$HERE/../../../.github/concierge.yaml"
+K8S_CHANNEL=${K8S_CHANNEL:-$(yq '.providers.k8s.channel' < "$CONCIERGE_CONFIG")}
+KUBECTL_CHANNEL=${KUBECTL_CHANNEL:-${K8S_CHANNEL/-classic/}}
+JUJU_CHANNEL=${JUJU_CHANNEL:-$(yq '.juju.channel' < "$CONCIERGE_CONFIG")}
+sudo snap install k8s --classic --channel="$K8S_CHANNEL"
+sudo snap install kubectl --classic --channel="$KUBECTL_CHANNEL"
+sudo snap install juju --channel="$JUJU_CHANNEL"
+sudo snap install terraform --classic --channel=latest/stable
 sudo snap install lxd --channel=latest/stable
 # Keep automatic refreshes from restarting services, e.g. in the middle of a test
 sudo snap refresh --hold >/dev/null
