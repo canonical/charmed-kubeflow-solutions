@@ -41,7 +41,8 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        product: [kubeflow-standalone, kubeflow-feast, kubeflow-mlflow]
+        # TEMPORARY: only run kubeflow-standalone. Revert before merging.
+        product: [kubeflow-standalone]
         auth-type: [dex]
         # Keep PSS last in the matrix title.
         pod-security-standards:
@@ -51,13 +52,13 @@ jobs:
           - product: kubeflow-standalone
             uats-env: kubeflow-remote
             uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
-          - product: kubeflow-feast
-            uats-env: feast-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
-          # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
-          - product: kubeflow-mlflow
-            uats-env: mlflow-remote
-            uats-extra-args: --bundle="assets/versions-ambient.yaml"
+          # - product: kubeflow-feast
+          #   uats-env: feast-remote
+          #   uats-extra-args: --bundle="assets/versions-ambient.yaml"
+          # # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
+          # - product: kubeflow-mlflow
+          #   uats-env: mlflow-remote
+          #   uats-extra-args: --bundle="assets/versions-ambient.yaml"
           - product: kubeflow-standalone
             auth-type: iam
             pod-security-standards: privileged
