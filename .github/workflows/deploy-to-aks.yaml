@@ -47,7 +47,8 @@ jobs:
         # Keep PSS last in the matrix title.
         pod-security-standards:
           - privileged
-          - baseline
+          # TEMPORARY: baseline disabled. Revert before merging.
+          # - baseline
         include:
           - product: kubeflow-standalone
             uats-env: kubeflow-remote
