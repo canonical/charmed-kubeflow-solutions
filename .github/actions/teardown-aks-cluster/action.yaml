@@ -1,0 +1,41 @@
+name: 'Teardown AKS cluster'
+description: >
+  Idempotent teardown of an AKS cluster by deleting its resource group and the
+  AKS-managed node resource group (MC_<rg>_<cluster>_<location>), which can
+  outlive the cluster if its deletion is interrupted. Fails if either resource
+  group still exists afterwards. Safe to run whether or not the cluster exists.
+  Expects the Azure CLI to be logged in beforehand.
+inputs:
+  resource-group:
+    description: 'Name of the resource group containing the AKS cluster.'
+    required: true
+  cluster-name:
+    description: 'Name of the AKS cluster.'
+    required: true
+  location:
+    description: 'Azure location of the resource group.'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Delete resource groups
+      shell: bash
+      env:
+        RESOURCE_GROUP: ${{ inputs.resource-group }}
+        NODE_RESOURCE_GROUP: MC_${{ inputs.resource-group }}_${{ inputs.cluster-name }}_${{ inputs.location }}
+      run: |
+        failed=0
+        for rg in "${RESOURCE_GROUP}" "${NODE_RESOURCE_GROUP}"; do
+          if [ "$(az group exists --name "$rg" --output tsv)" != "true" ]; then
+            echo "Resource group '$rg' does not exist, nothing to delete."
+            continue
+          fi
+          echo "Deleting resource group '$rg'..."
+          az group delete --name "$rg" --yes || echo "Deleting '$rg' reported an issue (continuing)."
+          if [ "$(az group exists --name "$rg" --output tsv)" = "true" ]; then
+            echo "::error::Resource group '$rg' could not be deleted."
+            failed=1
+          fi
+        done
+        exit "$failed"

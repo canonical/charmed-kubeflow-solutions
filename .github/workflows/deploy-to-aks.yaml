@@ -1,45 +1,68 @@
-name: Create AKS cluster, deploy kubeflow-mlflow Terraform solution and run UATs
+name: Create AKS cluster, deploy Kubeflow Terraform solution and run UATs
+
+concurrency:
+  group: ${{ github.workflow }}
+
 on:
   workflow_dispatch:
     inputs:
       k8s_version:
-        description: 'Kubernetes version to be used for the AKS cluster. Make sure that the corresponding K8s version is supported by the cloud.'
+        description: 'Kubernetes version to use for the AKS cluster (e.g. 1.35). Make sure that the version is supported by AKS without LTS.'
         required: false
       uats_branch:
-        description: 'Branch to run the UATs from e.g. main or track/1.10. By default, this is defined by the dependencies.yaml file.'
+        description: 'Branch to run the UATs from, e.g., main or track/1.11'
         required: false
       ckf_branch:
-        description: 'Branch on the Charmed Kubeflow repository to be tested'
+        description: 'Branch on the Charmed Kubeflow repository to be tested, e.g., main or track/1.11'
         required: false
       risk:
         description: 'The risk level to be tested'
         required: false
         default: 'stable'
+      juju_agent_version:
+        description: 'Juju agent version to use when bootstrapping. Leave empty to use the default.'
+        required: false
   schedule:
     - cron: "17 02 * * 1"
+
+env:
+  AZURE_CORE_OUTPUT: none
+  CLUSTER_NAME: kubeflow-aks-test
+  RESOURCE_GROUP: kubeflow-aks-test-rg
+  LOCATION: westeurope
 
 jobs:
   deploy-solution-to-aks:
     name: Deploy to AKS
     runs-on: ubuntu-24.04
-    env:
-      AZURE_CORE_OUTPUT: none
 
     strategy:
+      # Serialize runs so concurrent workflows don't clash on the shared AKS cluster.
       max-parallel: 1
       fail-fast: false
       matrix:
-        bundle:
-          - module: kubeflow-mlflow
-            uats:
-              env: uats-remote
-              extra-args: --filter "not feast and not spark" --include-kubeflow-trainer-tests
-          - module: kubeflow-feast
-            uats:
-              env: feast-remote
+        product: [kubeflow-standalone, kubeflow-feast, kubeflow-mlflow]
+        auth-type: [dex]
+        # Keep PSS last in the matrix title.
         pod-security-standards:
           - privileged
           - baseline
+        include:
+          - product: kubeflow-standalone
+            uats-env: kubeflow-remote
+            uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
+          - product: kubeflow-feast
+            uats-env: feast-remote
+            uats-extra-args: --bundle="assets/versions-ambient.yaml"
+          # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
+          - product: kubeflow-mlflow
+            uats-env: mlflow-remote
+            uats-extra-args: --bundle="assets/versions-ambient.yaml"
+          - product: kubeflow-standalone
+            auth-type: iam
+            pod-security-standards: privileged
+            uats-env: kubeflow-remote
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
 
     steps:
       - name: Checkout repository
@@ -55,48 +78,69 @@ jobs:
 
       - name: Update ENV variables from inputs if available
         run: |
-          K8S_VERSION=${{ inputs.k8s_version || env.K8S_VERSION }}
+          K8S_VERSION=${{ inputs.k8s_version || env.AKS_VERSION }}
           echo "K8S_VERSION=${K8S_VERSION}" >> $GITHUB_ENV
           CKF_BRANCH=${{ inputs.ckf_branch || env.CKF_BRANCH }}
           echo "CKF_BRANCH=${CKF_BRANCH}" >> $GITHUB_ENV
-          RISK=${{ inputs.risk }}
+          RISK=${{ inputs.risk || env.RISK }}
           echo "RISK=${RISK}" >> $GITHUB_ENV
-
-          if [[ -z "${{ inputs.uats_branch }}" ]]; then UATS_BRANCH=${UATS_BRANCH}; else UATS_BRANCH=${{ inputs.uats_branch }}; fi
+          UATS_BRANCH=${{ inputs.uats_branch || env.UATS_BRANCH }}
           echo "UATS_BRANCH=${UATS_BRANCH}" >> $GITHUB_ENV
 
-
-      - name: Install CLI tools
+      - name: Install tox & poetry
         run: |
-          pip install tox
-          sudo snap install juju --channel=${{ env.JUJU_VERSION }}/stable
-          sudo snap install charmcraft --classic
-          sudo snap install terraform  --channel latest/stable --classic
-          juju version
-          terraform --version
+          pipx install tox
+          pipx install poetry
 
-      - uses: azure/login@v1
+      - name: Install snaps
+        run: |
+          sudo snap install juju --channel=${{ env.JUJU_VERSION }}/stable
+          sudo snap install charmcraft --channel 3.x/stable --classic
+          sudo snap install terraform --channel=latest/stable --classic
+          sudo snap install kubectl --classic --channel=${{ env.K8S_VERSION }}/stable
+          mkdir -p ~/.kube
+
+      - name: Azure login
+        uses: azure/login@v2
         with:
           creds: ${{ secrets.CHARMED_KUBEFLOW_SOLUTIONS_AKS_SERVICE_PRINCIPAL }}
 
-      - name: Create resource group and cluster
+      # AKS has no S3-compatible object storage, so KFP is backed by AWS S3 buckets.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+          aws-profile: default
+          output-env-credentials: true
+
+      # Pre-clean any leftover cluster/resource groups from a previous failed run.
+      - name: Pre-delete AKS cluster and resource groups (if they exist)
+        uses: ./.github/actions/teardown-aks-cluster
+        with:
+          resource-group: ${{ env.RESOURCE_GROUP }}
+          cluster-name: ${{ env.CLUSTER_NAME }}
+          location: ${{ env.LOCATION }}
+
+      # Buckets are named per run, so leftovers never collide with this run, but
+      # nothing else would ever reclaim them. Runs share the cluster (pre-deleted
+      # above), so it is safe to drop every bucket belonging to it.
+      - name: Pre-delete leftover object storage buckets
+        shell: bash
         run: |
-          # We need to remove the dot from version
-          # due to cluster naming restrictions
-          KF_VERSION=${{ env.CKF_BRANCH }}
-          KF_VERSION=${KF_VERSION##track/}
-          KF_VERSION=${KF_VERSION:0:4}
-          KF_VERSION="kf-${KF_VERSION//[.,-]}"
-          RESOURCE_GROUP=ckf-tf-${KF_VERSION}-ResourceGroup
-          NAME=ckf-tf-${KF_VERSION}-AKSCluster
-          LOCATION=westeurope
-          echo "RESOURCE_GROUP=${RESOURCE_GROUP}" >> $GITHUB_ENV
-          echo "NAME=${NAME}" >> $GITHUB_ENV
-          echo "LOCATION=${LOCATION}" >> $GITHUB_ENV
-          az group create --name ${RESOURCE_GROUP} --location ${LOCATION}
+          for bucket in $(aws s3api list-buckets \
+            --query "Buckets[?starts_with(Name, '${CLUSTER_NAME}-kfp-')].Name" --output text); do
+            echo "Deleting leftover bucket $bucket"
+            aws s3 rb "s3://$bucket" --force || echo "::warning::Could not delete leftover bucket $bucket."
+          done
+
+      - name: Create AKS cluster
+        run: |
+          az group create --name ${{ env.RESOURCE_GROUP }} --location ${{ env.LOCATION }}
           az aks create \
-            --resource-group ${RESOURCE_GROUP} \
-            --name ${NAME} \
+            --resource-group ${{ env.RESOURCE_GROUP }} \
+            --name ${{ env.CLUSTER_NAME }} \
             --kubernetes-version ${{ env.K8S_VERSION }} \
             --node-count 2 \
             --node-vm-size Standard_D8s_v3 \
@@ -104,76 +148,192 @@ jobs:
             --node-osdisk-type Managed \
             --os-sku Ubuntu \
             --no-ssh-key
+          az aks get-credentials --resource-group ${{ env.RESOURCE_GROUP }} --name ${{ env.CLUSTER_NAME }} --admin
+          kubectl get nodes
 
-      - name: Add AKS cloud to juju and bootstrap controller
+      - name: Setup Juju controller
         run: |
-          az aks get-credentials --resource-group ${{ env.RESOURCE_GROUP }} --name ${{ env.NAME }} --admin
           juju add-k8s aks --client
-          juju bootstrap aks aks-controller --agent-version 3.6.9
 
-      - name: Deploy and assert solution
+          AGENT_VERSION_ARG=""
+          if [[ -n "${{ inputs.juju_agent_version }}" ]]; then
+            AGENT_VERSION_ARG="--agent-version=${{ inputs.juju_agent_version }}"
+          fi
+
+          # The kubeflow-ambient-iam solution spans four models and needs a
+          # larger controller root-disk than the other jobs.
+          CONSTRAINTS_ARG=""
+          if [[ "${{ matrix.auth-type }}" == "iam" ]]; then
+            CONSTRAINTS_ARG="--bootstrap-constraints=root-disk=10G"
+          fi
+
+          juju bootstrap aks aks-controller $AGENT_VERSION_ARG $CONSTRAINTS_ARG
+
+      - name: Setup object storage
+        id: object-storage
+        shell: bash
+        run: |
+          # KFP's shared object storage must be reachable from inside the AKS
+          # cluster and from the runner (UATs), so back it with real S3 buckets.
+          # Buckets live in the AWS region and are addressed via the regional endpoint.
+          REGION="${{ vars.AWS_REGION }}"
+          # Include the run attempt so re-runs never collide with a previous attempt's buckets.
+          SUFFIX="${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}"
+          GLOBAL_BUCKET="${CLUSTER_NAME}-kfp-global-${SUFFIX}"
+          OVERRIDE_BUCKET="${CLUSTER_NAME}-kfp-override-${SUFFIX}"
+
+          # Publish the names before creating anything, so the teardown step can
+          # still clean up if creation fails partway through.
+          echo "global_bucket=$GLOBAL_BUCKET" >> "$GITHUB_OUTPUT"
+          echo "override_bucket=$OVERRIDE_BUCKET" >> "$GITHUB_OUTPUT"
+
+          create_bucket() {
+            # us-east-1 rejects a LocationConstraint; every other region requires it.
+            if [[ "$REGION" == "us-east-1" ]]; then
+              aws s3api create-bucket --bucket "$1" --region "$REGION"
+            else
+              aws s3api create-bucket --bucket "$1" --region "$REGION" \
+                --create-bucket-configuration LocationConstraint="$REGION"
+            fi
+          }
+          create_bucket "$GLOBAL_BUCKET"
+          create_bucket "$OVERRIDE_BUCKET"
+
+          {
+            echo "S3_SERVER_URL_GLOBAL=https://s3.${REGION}.amazonaws.com"
+            echo "S3_ACCESS_KEY_GLOBAL=${{ secrets.AWS_ACCESS_KEY_ID }}"
+            echo "S3_SECRET_KEY_GLOBAL=${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            echo "S3_BUCKET_KFP_GLOBAL=$GLOBAL_BUCKET"
+            echo "S3_REGION_GLOBAL=${REGION}"
+            echo "S3_SERVER_URL_OVERRIDE=https://s3.${REGION}.amazonaws.com"
+            echo "S3_ACCESS_KEY_OVERRIDE=${{ secrets.AWS_ACCESS_KEY_ID }}"
+            echo "S3_SECRET_KEY_OVERRIDE=${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            echo "S3_BUCKET_KFP_OVERRIDE=$OVERRIDE_BUCKET"
+            echo "S3_REGION_OVERRIDE=${REGION}"
+          } >> .env
+
+      - name: Clone UATs repository
+        run: |
+          git clone https://github.com/canonical/charmed-kubeflow-uats.git ${{ github.workspace }}/charmed-kubeflow-uats
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
+          git checkout ${{ env.UATS_BRANCH }}
+
+      - name: Deploy solution
+        id: deploy
+        timeout-minutes: 60
         run: |
           if [[ '${{ github.event_name }}' != 'pull_request' ]]; then
             git checkout '${{ env.CKF_BRANCH }}'
           fi
 
-          tox -c ./modules/${{ matrix.bundle.module }} -e test_deployment -- -vv -s --risk ${{ env.RISK }} --kubeflow-profiles-pss ${{ matrix.pod-security-standards }}
+          EXTRA_COMPONENTS_ARG=""
+          if [[ "${{ matrix.product }}" == "kubeflow-mlflow" ]]; then
+            EXTRA_COMPONENTS_ARG="--enable-mlflow"
+          elif [[ "${{ matrix.product }}" == "kubeflow-feast" ]]; then
+            EXTRA_COMPONENTS_ARG="--enable-feast"
+          fi
+
+          tox -c ./terraform/tests -e test-deployment -- -vv -s \
+            --risk "${{ env.RISK }}" \
+            --auth-type "${{ matrix.auth-type }}" \
+            --kubeflow-profiles-pss "${{ matrix.pod-security-standards }}" \
+            $EXTRA_COMPONENTS_ARG
 
       - name: Run UATs
+        id: run-uats
         run: |
-          git clone https://github.com/canonical/charmed-kubeflow-uats.git ~/charmed-kubeflow-uats
-          cd ~/charmed-kubeflow-uats
-          git checkout ${{ env.UATS_BRANCH }}
-          tox -e ${{ matrix.bundle.uats.env }} -- --security-policy ${{ matrix.pod-security-standards }} ${{ matrix.bundle.uats.extra-args }}
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
+          if [[ "${{ matrix.auth-type }}" == "iam" ]]; then
+            poetry install --no-root
+            poetry run playwright install --with-deps chromium
+          fi
+          tox -e ${{ matrix.uats-env }} -- --security-policy ${{ matrix.pod-security-standards }} ${{ matrix.uats-extra-args }} --keep-artifacts --log-file=uats-session.log --retry-timeout=1200
 
-      # On failure, capture debugging resources
-      - name: Select model
-        run: juju switch aks-controller:kubeflow
-        if: failure() || cancelled()
+      - name: Collect and upload user namespace pods logs
+        if: failure() && steps.run-uats.outcome == 'failure'
+        uses: ./.github/actions/collect-k8s-logs
+        with:
+          name: user-namespace-pods-logs-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          namespaces: test-kubeflow
 
-      - name: Save debug artifacts
-        uses: canonical/kubeflow-ci/actions/dump-charm-debug-artifacts@main
-        if: failure() || cancelled()
+      - name: Collect and upload M2M namespaces data
+        if: failure() && matrix.auth-type == 'iam' && steps.run-uats.outcome == 'failure'
+        uses: ./.github/actions/collect-k8s-logs
+        with:
+          name: m2m-namespaces-data-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          namespace-pattern: test-m2m
+          resources: rolebindings authorizationpolicies
+
+      - name: Collect and upload multi-tenancy namespaces logs
+        if: failure() && contains(matrix.uats-extra-args, '--include-multi-tenancy-tests') && steps.run-uats.outcome == 'failure'
+        uses: ./.github/actions/collect-k8s-logs
+        with:
+          name: multi-tenancy-namespaces-logs-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          namespaces: mt-tenant-global mt-tenant-override
+
+      - name: Upload UATs notebooks artifacts
+        if: failure() && steps.run-uats.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: uats-notebooks-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          path: |
+            charmed-kubeflow-uats/artifacts/
+            charmed-kubeflow-uats/uats-session.log
+          if-no-files-found: ignore
+
+      - name: Upload Playwright artifacts
+        if: failure() && steps.run-uats.outcome == 'failure' && matrix.auth-type == 'iam'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          path: charmed-kubeflow-uats/playwright-artifacts/
+          if-no-files-found: ignore
+
+      - name: Collect and upload control plane pods logs
+        if: failure()
+        uses: ./.github/actions/collect-k8s-logs
+        with:
+          name: control-planes-pods-logs-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards }}
+          namespaces: kubeflow istio-system ${{ matrix.auth-type == 'iam' && 'iam iam-core' || '' }}
 
       - name: Get juju status
-        run: juju status
-        if: failure() || cancelled()
+        run: juju status -m kubeflow --relations
+        if: always()
 
-      - name: Get juju debug logs
-        run: juju debug-log --replay --no-tail
-        if: failure() || cancelled()
-
-      - name: Get all kubernetes resources
-        run: kubectl get all -A
-        if: failure() || cancelled()
-
-      - name: Describe all pods
-        if: failure() || cancelled()
-        run: kubectl describe pods --all-namespaces
-
-      - name: Get logs from pods with status = Pending
-        run: kubectl -n kubeflow get pods | tail -n +2 | grep Pending | awk '{print $1}' | xargs -n1 kubectl -n kubeflow logs --all-containers=true --tail 100 || true
-        if: failure() || cancelled()
-
-      - name: Get logs from pods with status = Failed
-        run: kubectl -n kubeflow get pods | tail -n +2 | grep Failed | awk '{print $1}' | xargs -n1 kubectl -n kubeflow logs --all-containers=true --tail 100 || true
-        if: failure() || cancelled()
-
-      - name: Get logs from pods with status = CrashLoopBackOff
-        run: kubectl -n kubeflow get pods | tail -n +2 | grep CrashLoopBackOff | awk '{print $1}' | xargs -n1 kubectl -n kubeflow logs --all-containers=true --tail 100 || true
-        if: failure() || cancelled()
-
-      - name: Delete resource groups
-        if: always() || cancelled()
+      - name: Get juju status for istio and iam models
+        if: always() && matrix.auth-type == 'iam'
         run: |
-          az group delete --name ${{ env.RESOURCE_GROUP }} --yes
-          if [ "$(az group exists --name MC_${{ env.RESOURCE_GROUP }}_${{ env.NAME }}_${{ env.LOCATION }})" = "true" ]; then
-            az group delete --name MC_${{ env.RESOURCE_GROUP }}_${{ env.NAME }}_${{ env.LOCATION }} --yes
-          fi
+          for model in istio-system iam iam-core; do
+            echo "=== juju status -m $model ==="
+            juju status -m "$model" --relations || true
+          done
 
-      - name: Check that resource groups have been deleted, else fail
-        if: always() || cancelled()
+      # Clean up resources
+      - name: Delete AKS cluster and resource groups
+        if: always()
+        uses: ./.github/actions/teardown-aks-cluster
+        with:
+          resource-group: ${{ env.RESOURCE_GROUP }}
+          cluster-name: ${{ env.CLUSTER_NAME }}
+          location: ${{ env.LOCATION }}
+
+      # Runs after the cluster is gone: while it is alive, KFP keeps writing to
+      # the buckets and recreates them if they are missing.
+      - name: Delete object storage buckets
+        if: always()
+        shell: bash
         run: |
-          if [ "$(az group exists --name ${{ env.RESOURCE_GROUP }} )" = "true" ] || [ "$(az group exists --name MC_${{ env.RESOURCE_GROUP }}_${{ env.NAME }}_${{ env.LOCATION }})" = "true" ]; then
-            exit 1
-          fi
+          failed=0
+          for bucket in "${{ steps.object-storage.outputs.global_bucket }}" "${{ steps.object-storage.outputs.override_bucket }}"; do
+            [[ -z "$bucket" ]] && continue
+            if output="$(aws s3 rb "s3://$bucket" --force 2>&1)"; then
+              echo "$output"
+            elif grep -q NoSuchBucket <<<"$output"; then
+              echo "Bucket $bucket does not exist, nothing to delete."
+            else
+              echo "$output"
+              echo "::error::Failed to delete bucket $bucket."
+              failed=1
+            fi
+          done
+          exit "$failed"
