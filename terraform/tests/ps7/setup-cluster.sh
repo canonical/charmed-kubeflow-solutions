@@ -37,7 +37,7 @@ fi
 
 step "Installing snaps"
 sudo snap install yq
-CONCIERGE_CONFIG="$HERE/../../../.github/concierge.yaml"
+CONCIERGE_CONFIG="$(git rev-parse --show-toplevel)/.github/concierge.yaml"
 K8S_CHANNEL=${K8S_CHANNEL:-$(yq '.providers.k8s.channel' < "$CONCIERGE_CONFIG")}
 KUBECTL_CHANNEL=${KUBECTL_CHANNEL:-${K8S_CHANNEL/-classic/}}
 JUJU_CHANNEL=${JUJU_CHANNEL:-$(yq '.juju.channel' < "$CONCIERGE_CONFIG")}
