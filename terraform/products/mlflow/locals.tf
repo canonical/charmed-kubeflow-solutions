@@ -24,8 +24,7 @@ locals {
 
   # MLflow Component
   # TODO: restore this when MLflow 3 is promoted to all risks on the latest track and to "3.15/stable":
-  # mlflow_channel = var.release == "1.11" ? "3.15/${var.risk}" : "latest/${var.risk}"
-  mlflow_channel = "latest/edge"
+  mlflow_channel = var.release == "1.11" ? "3.15/${var.risk}" : "latest/${var.risk}"
 
   # SPIFFE principal of the platform namespace's waypoint proxy, required by
   # mlflow-server's `istio_waypoint_principal` config when related over
@@ -35,15 +34,21 @@ locals {
 
   ui_istio_ingress_route = {
     kind     = "endpoint"
-    name     = module.iam.provides.istio_ingress_k8s_ui_istio_ingress_route.name
-    endpoint = module.iam.provides.istio_ingress_k8s_ui_istio_ingress_route.endpoint
+    name     = module.ingress.provides.istio_ingress_k8s_ui.istio_ingress_route.name
+    endpoint = module.ingress.provides.istio_ingress_k8s_ui.istio_ingress_route.endpoint
+  }
+
+  m2m_istio_ingress_route = {
+    kind     = "endpoint"
+    name     = module.ingress.provides.istio_ingress_k8s_m2m.istio_ingress_route.name
+    endpoint = module.ingress.provides.istio_ingress_k8s_m2m.istio_ingress_route.endpoint
   }
 
   # Beacon service-mesh (bare {name,endpoint}); service_mesh adds kind for the
   # component inputs that expect it.
   beacon = {
-    name     = module.iam.provides.istio_beacon_k8s_service_mesh.name
-    endpoint = module.iam.provides.istio_beacon_k8s_service_mesh.endpoint
+    name     = module.istio.provides.istio_beacon_k8s_service_mesh.name
+    endpoint = module.istio.provides.istio_beacon_k8s_service_mesh.endpoint
   }
 
   service_mesh = local.beacon == null ? null : {

@@ -61,30 +61,3 @@ variable "service_mesh" {
     error_message = "The 'url' attribute must be provided for a cross-model offer integration."
   }
 }
-
-variable "istio_ingress_route_unauthenticated" {
-  description = "Unauthenticated istio ingress route provider for auth applications from istio-ingress-k8s:istio-ingress-route-unauthenticated (supports same-model endpoint or cross-model offer)"
-  type = object({
-    kind     = string
-    name     = optional(string, null)
-    endpoint = optional(string, null)
-    url      = optional(string, null)
-  })
-  nullable = true
-  default  = null
-
-  validation {
-    condition     = var.istio_ingress_route_unauthenticated == null || contains(["endpoint", "offer"], var.istio_ingress_route_unauthenticated.kind)
-    error_message = "The 'kind' attribute must be either 'endpoint' or 'offer'."
-  }
-
-  validation {
-    condition     = var.istio_ingress_route_unauthenticated == null || var.istio_ingress_route_unauthenticated.kind != "endpoint" || (var.istio_ingress_route_unauthenticated.kind != null && var.istio_ingress_route_unauthenticated.kind != "" && var.istio_ingress_route_unauthenticated.name != null && var.istio_ingress_route_unauthenticated.name != "")
-    error_message = "Both 'name' and 'endpoint' attributes must be provided for an in-model integration."
-  }
-
-  validation {
-    condition     = var.istio_ingress_route_unauthenticated == null || var.istio_ingress_route_unauthenticated.kind != "offer" || (var.istio_ingress_route_unauthenticated.url != null && var.istio_ingress_route_unauthenticated.url != "")
-    error_message = "The 'url' attribute must be provided for a cross-model offer integration."
-  }
-}
