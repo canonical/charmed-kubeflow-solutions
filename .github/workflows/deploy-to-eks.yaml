@@ -210,6 +210,10 @@ jobs:
       - name: Deploy solution
         id: deploy
         timeout-minutes: 60
+        env:
+          # The Juju TF provider gives up opening an API connection after 30s by
+          # default, which is too short to reach the controller through the ELB.
+          JUJU_CONNECTION_TIMEOUT: "180"
         run: |
           if [[ '${{ github.event_name }}' != 'pull_request' ]]; then
             git checkout '${{ env.CKF_BRANCH }}'
