@@ -24,6 +24,12 @@ OAUTH2_PROXY_APP = "oauth2-proxy"
 # with; toggled by the hydra-operator#591 workaround.
 OAUTH_OFFER = "oauth-offer:oauth"
 
+# AKS only preserves CoreDNS customizations made through this ConfigMap.
+AKS_COREDNS_CUSTOM = "coredns-custom"
+AKS_LB_HEALTH_PROBE_ANNOTATION = (
+    "service.beta.kubernetes.io/azure-load-balancer-health-probe-protocol"
+)
+
 
 @pytest.fixture()
 def lightkube_client(model_name: str) -> lightkube.Client:
@@ -96,6 +102,8 @@ class TestCharm:
                 hostname_ui,
                 model_name,
             )
+            # The gateways' LoadBalancer Services exist once their IPs resolved.
+            _use_tcp_lb_health_probes(lightkube_client, [model_name, "iam-core"])
 
             system_models = ["istio-system", "iam"]
             if request.config.getoption("--enable-cos"):
@@ -141,6 +149,7 @@ class TestCharm:
 
         # Verify deployment by checking the public URL
         istio_service = "istio-ingress-k8s-istio"
+        _use_tcp_lb_health_probes(lightkube_client, [model_name])
         url = get_public_url(lightkube_client, model_name, istio_service)
         result_status, result_text = fetch_response(url)
         assert result_status == 200
@@ -176,7 +185,8 @@ def get_public_url(
 )
 def fetch_response(url, headers=None, verify=True):
     """Fetch provided URL and return (status, text)."""
-    response = requests.get(url, headers=headers, verify=verify)
+    # Without a timeout, an unreachable load balancer hangs the test forever.
+    response = requests.get(url, headers=headers, verify=verify, timeout=30)
     return response.status_code, response.text
 
 
@@ -356,6 +366,41 @@ def _wait_for_lb_ips(
     )
 
 
+def _is_aks(lightkube_client: lightkube.Client) -> bool:
+    """Detect AKS by its coredns-custom ConfigMap, which other distros lack."""
+    try:
+        lightkube_client.get(ConfigMap, AKS_COREDNS_CUSTOM, namespace="kube-system")
+    except ApiError as e:
+        if e.status.code == 404:
+            return False
+        raise
+    return True
+
+
+def _use_tcp_lb_health_probes(
+    lightkube_client: lightkube.Client, namespaces: list[str]
+) -> None:
+    """Switch AKS LoadBalancer health probes from HTTP to TCP.
+
+    AKS probes ports with an http(s) appProtocol with "GET /" and only accepts a
+    200, but the Istio gateways answer 302 (auth redirect), so Azure marks every
+    backend unhealthy and drops all traffic. A TCP probe only checks the port.
+    """
+    if not _is_aks(lightkube_client):
+        return
+    for namespace in namespaces:
+        for svc in lightkube_client.list(Service, namespace=namespace):
+            if not (svc.spec and svc.spec.type == "LoadBalancer"):
+                continue
+            logger.info("Setting TCP LB health probe on %s/%s", namespace, svc.metadata.name)
+            lightkube_client.patch(
+                Service,
+                svc.metadata.name,
+                namespace=namespace,
+                obj={"metadata": {"annotations": {AKS_LB_HEALTH_PROBE_ANNOTATION: "tcp"}}},
+            )
+
+
 def _coredns_configmap(lightkube_client: lightkube.Client) -> ConfigMap:
     """Find the CoreDNS ConfigMap (the one holding the Corefile).
 
@@ -401,25 +446,35 @@ def configure_dns(
     logger.info("Mapping the external hostnames to %s", host_to_ips)
     host_entries = [f"{ip} {host}" for host, ips in host_to_ips.items() for ip in ips]
 
-    # Inject a hosts block into the existing Corefile (right after the server
-    # block opening brace), preserving the cluster's default DNS config.
     hosts_block = (
         "    hosts {\n"
         + "".join(f"        {entry}\n" for entry in host_entries)
         + "        fallthrough\n"
         "    }\n"
     )
-    configmap = _coredns_configmap(lightkube_client)
-    corefile = configmap.data["Corefile"]
-    insert_at = corefile.find("{\n") + len("{\n")
-    patched_corefile = corefile[:insert_at] + hosts_block + corefile[insert_at:]
+    if _is_aks(lightkube_client):
+        # AKS reconciles its managed CoreDNS ConfigMap and reverts any edit, so
+        # custom config must go into coredns-custom as a *.override entry.
+        lightkube_client.patch(
+            ConfigMap,
+            AKS_COREDNS_CUSTOM,
+            namespace="kube-system",
+            obj={"data": {"kubeflow-hosts.override": hosts_block}},
+        )
+    else:
+        # Inject a hosts block into the existing Corefile (right after the
+        # server block opening brace), preserving the cluster's default DNS config.
+        configmap = _coredns_configmap(lightkube_client)
+        corefile = configmap.data["Corefile"]
+        insert_at = corefile.find("{\n") + len("{\n")
+        patched_corefile = corefile[:insert_at] + hosts_block + corefile[insert_at:]
 
-    lightkube_client.patch(
-        ConfigMap,
-        configmap.metadata.name,
-        namespace="kube-system",
-        obj={"data": {"Corefile": patched_corefile}},
-    )
+        lightkube_client.patch(
+            ConfigMap,
+            configmap.metadata.name,
+            namespace="kube-system",
+            obj={"data": {"Corefile": patched_corefile}},
+        )
     # CoreDNS does not always pick up the patched Corefile promptly, so force a
     # rollout to apply the new host entries immediately.
     subprocess.run(
