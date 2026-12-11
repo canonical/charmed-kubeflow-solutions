@@ -157,11 +157,82 @@ jobs:
           /snap/juju/current/bin/juju add-k8s eks --client
           juju bootstrap eks eks-controller --agent-version 3.6.9
 
+<<<<<<< HEAD
       - name: Deploy and assert solution
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ env.AWS_REGION }}
+=======
+          AGENT_VERSION_ARG=""
+          if [[ -n "${{ inputs.juju_agent_version }}" ]]; then
+            AGENT_VERSION_ARG="--agent-version=${{ inputs.juju_agent_version }}"
+          fi
+
+          juju bootstrap eks eks-controller $AGENT_VERSION_ARG
+
+          # Classic ELB drops idle Juju websockets after 60s by default.
+          kubectl -n controller-eks-controller annotate svc controller-service \
+            service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout=3600 --overwrite
+
+      - name: Setup object storage
+        id: object-storage
+        shell: bash
+        run: |
+          # KFP's shared object storage must be reachable from inside the EKS
+          # cluster, so back it with real S3 buckets instead of a runner-local
+          # microceph (which remote EKS pods could not reach). Buckets live in
+          # the cluster's region and are addressed via the regional endpoint.
+          REGION="${{ vars.AWS_REGION }}"
+          # Include the run attempt so re-runs never collide with a previous attempt's buckets.
+          SUFFIX="${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}"
+          GLOBAL_BUCKET="${CLUSTER_NAME}-kfp-global-${SUFFIX}"
+          OVERRIDE_BUCKET="${CLUSTER_NAME}-kfp-override-${SUFFIX}"
+
+          # Publish the names before creating anything, so the teardown step can
+          # still clean up if creation fails partway through.
+          echo "global_bucket=$GLOBAL_BUCKET" >> "$GITHUB_OUTPUT"
+          echo "override_bucket=$OVERRIDE_BUCKET" >> "$GITHUB_OUTPUT"
+
+          create_bucket() {
+            # us-east-1 rejects a LocationConstraint; every other region requires it.
+            if [[ "$REGION" == "us-east-1" ]]; then
+              aws s3api create-bucket --bucket "$1" --region "$REGION"
+            else
+              aws s3api create-bucket --bucket "$1" --region "$REGION" \
+                --create-bucket-configuration LocationConstraint="$REGION"
+            fi
+          }
+          create_bucket "$GLOBAL_BUCKET"
+          create_bucket "$OVERRIDE_BUCKET"
+
+          {
+            echo "S3_SERVER_URL_GLOBAL=https://s3.${REGION}.amazonaws.com"
+            echo "S3_ACCESS_KEY_GLOBAL=${{ secrets.AWS_ACCESS_KEY_ID }}"
+            echo "S3_SECRET_KEY_GLOBAL=${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            echo "S3_BUCKET_KFP_GLOBAL=$GLOBAL_BUCKET"
+            echo "S3_REGION_GLOBAL=${REGION}"
+            echo "S3_SERVER_URL_OVERRIDE=https://s3.${REGION}.amazonaws.com"
+            echo "S3_ACCESS_KEY_OVERRIDE=${{ secrets.AWS_ACCESS_KEY_ID }}"
+            echo "S3_SECRET_KEY_OVERRIDE=${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+            echo "S3_BUCKET_KFP_OVERRIDE=$OVERRIDE_BUCKET"
+            echo "S3_REGION_OVERRIDE=${REGION}"
+          } >> .env
+
+      - name: Clone UATs repository
+        run: |
+          git clone https://github.com/canonical/charmed-kubeflow-uats.git ${{ github.workspace }}/charmed-kubeflow-uats
+          cd ${{ github.workspace }}/charmed-kubeflow-uats
+          git checkout ${{ env.UATS_BRANCH }}
+
+      - name: Deploy solution
+        id: deploy
+        timeout-minutes: 60
+        env:
+          # The Juju TF provider gives up opening an API connection after 30s by
+          # default, which is too short to reach the controller through the ELB.
+          JUJU_CONNECTION_TIMEOUT: "180"
+>>>>>>> 6d817b3 (fix: raise Juju TF provider connection timeout in EKS CI (#311))
         run: |
           if [[ '${{ github.event_name }}' != 'pull_request' ]]; then
             git checkout '${{ env.CKF_BRANCH }}'
