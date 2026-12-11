@@ -26,9 +26,8 @@ OAUTH_OFFER = "oauth-offer:oauth"
 
 # AKS only preserves CoreDNS customizations made through this ConfigMap.
 AKS_COREDNS_CUSTOM = "coredns-custom"
-AKS_LB_HEALTH_PROBE_ANNOTATION = (
-    "service.beta.kubernetes.io/azure-load-balancer-health-probe-protocol"
-)
+# Per-port, because a port's appProtocol overrides the service-wide annotation.
+AKS_LB_HEALTH_PROBE_ANNOTATION = "service.beta.kubernetes.io/port_{port}_health-probe_protocol"
 
 
 @pytest.fixture()
@@ -392,12 +391,21 @@ def _use_tcp_lb_health_probes(
         for svc in lightkube_client.list(Service, namespace=namespace):
             if not (svc.spec and svc.spec.type == "LoadBalancer"):
                 continue
-            logger.info("Setting TCP LB health probe on %s/%s", namespace, svc.metadata.name)
+            annotations = {
+                AKS_LB_HEALTH_PROBE_ANNOTATION.format(port=port.port): "tcp"
+                for port in svc.spec.ports or []
+            }
+            logger.info(
+                "Setting TCP LB health probes on %s/%s: %s",
+                namespace,
+                svc.metadata.name,
+                annotations,
+            )
             lightkube_client.patch(
                 Service,
                 svc.metadata.name,
                 namespace=namespace,
-                obj={"metadata": {"annotations": {AKS_LB_HEALTH_PROBE_ANNOTATION: "tcp"}}},
+                obj={"metadata": {"annotations": annotations}},
             )
 
 
