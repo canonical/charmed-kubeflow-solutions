@@ -767,7 +767,7 @@ variable "enable_training_v1" {
 variable "enable_training_v2" {
   description = "Whether to deploy the kubeflow-trainer application (v2 training operator)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "training_operator_revision" {
