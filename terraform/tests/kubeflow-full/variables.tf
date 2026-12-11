@@ -304,7 +304,7 @@ variable "enable_training_v1" {
 variable "enable_training_v2" {
   description = "Deploy the v2 Kubeflow Trainer."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_mlflow" {
