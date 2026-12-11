@@ -48,7 +48,7 @@ jobs:
         include:
           - product: kubeflow-standalone
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
+            uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests --include-kubeflow-trainer-tests
           - product: kubeflow-feast
             uats-env: feast-remote
             uats-extra-args: --bundle="assets/versions-ambient.yaml"
@@ -64,12 +64,12 @@ jobs:
             auth-type: iam
             pod-security-standards: privileged
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --include-kubeflow-trainer-tests --bundle="assets/versions-ambient-iam.yaml"
           - product: kubeflow-standalone
             auth-type: iam
             pod-security-standards: baseline
             uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --bundle="assets/versions-ambient-iam.yaml"
+            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests --include-kubeflow-trainer-tests --bundle="assets/versions-ambient-iam.yaml"
           - product: mlflow-standalone-cos
             service-mesh-type: ambient
             auth-type: iam
