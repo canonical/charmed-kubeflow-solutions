@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       k8s_version:
-        description: 'Kubernetes version to use for the EKS cluster (e.g. 1.35)'
+        description: 'Kubernetes version to use for the EKS cluster (e.g. 1.36)'
         required: false
       uats_branch:
         description: 'Branch to run the UATs from, e.g., main or track/1.10'
