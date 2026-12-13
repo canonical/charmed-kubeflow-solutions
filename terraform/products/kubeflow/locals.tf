@@ -85,7 +85,7 @@ locals {
 
   kubeflow_profiles_service_mesh_config = {
     "service-mesh-mode"             = "istio-ambient"
-    "istio-gateway-service-account" = module.ingress.components.istio_ingress_k8s_ui.name
+    "istio-gateway-service-account" = "${module.ingress.components.istio_ingress_k8s_ui.name}-istio"
   }
 
   argo_controller_config = merge(
