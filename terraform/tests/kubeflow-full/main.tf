@@ -142,12 +142,12 @@ module "kubeflow" {
 
   # Cross-model wiring
   istio_ingress_config = {
-    kind="offer"
-    url = juju_offer.istio_ingress_config.url
+    kind = "offer"
+    url  = juju_offer.istio_ingress_config.url
   }
-  
-  oauth_offer_url                = module.iam.oauth_offer_url
-  send_ca_cert_offer_url         = module.iam.send_ca_cert_offer_url
+
+  oauth_offer_url        = module.iam.oauth_offer_url
+  send_ca_cert_offer_url = module.iam.send_ca_cert_offer_url
 
   # Per-gateway configuration (e.g. external_hostname)
   istio_ingress_k8s_ui_config  = local.istio_ingress_k8s_ui_config
