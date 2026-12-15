@@ -165,7 +165,7 @@ def get_public_url(
         istio_ingress_k8s_svc.status.loadBalancer.ingress[0].hostname
         or istio_ingress_k8s_svc.status.loadBalancer.ingress[0].ip
     )
-    public_url = f"https://{address}"
+    public_url = f"http://{address}"
     return public_url
 
 
