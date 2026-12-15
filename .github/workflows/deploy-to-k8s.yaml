@@ -39,7 +39,7 @@ jobs:
       max-parallel: 6
       matrix:
         product: [kubeflow-standalone]
-	# , kubeflow-feast, kubeflow-mlflow]
+        # , kubeflow-feast, kubeflow-mlflow]
         # TODO: Add kubeflow-spark back once Spark is validated using Ambient
         auth-type: [dex]
         # Keep PSS last in the matrix title.
