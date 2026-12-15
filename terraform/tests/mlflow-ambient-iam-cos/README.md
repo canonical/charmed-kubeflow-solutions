@@ -27,8 +27,9 @@ terraform apply \
   -var external_auth_hostname=auth.mlflow.com
 ```
 
-> **Note:** `enable_observability` is always `true` in this module. The COS
+> **Note:** `enable_observability` follows `enable_cos` (default `true`). The COS
 > offer URLs are derived automatically from the deployed COS Lite module.
+> Set `-var enable_cos=false` to skip COS and MLflow observability entirely.
 > For finer-grained overrides use the [`mlflow`](../../products/mlflow)
 > product directly.
 

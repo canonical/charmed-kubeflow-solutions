@@ -5,6 +5,12 @@
 # COS settings
 # ---------------------------------------------------------------------------
 
+variable "enable_cos" {
+  description = "Deploy COS Lite and wire MLflow observability to it. When false, neither COS nor the MLflow observability component is deployed."
+  type        = bool
+  default     = true
+}
+
 variable "create_cos_model" {
   description = "Create a Juju model for the COS deployment."
   type        = bool
@@ -17,7 +23,7 @@ variable "cos_model_uuid" {
   default     = null
 
   validation {
-    condition     = var.create_cos_model || var.cos_model_uuid != null
+    condition     = !var.enable_cos || var.create_cos_model || var.cos_model_uuid != null
     error_message = "cos_model_uuid must be provided when create_cos_model is false."
   }
 }

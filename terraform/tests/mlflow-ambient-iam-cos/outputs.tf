@@ -2,7 +2,7 @@
 # See LICENSE file for licensing details.
 
 output "cos_model_uuid" {
-  description = "UUID of the cos model hosting COS Lite."
+  description = "UUID of the cos model hosting COS Lite (null when enable_cos is false)."
   value       = local.cos_model_uuid
 }
 
