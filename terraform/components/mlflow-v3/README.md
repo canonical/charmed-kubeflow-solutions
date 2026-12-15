@@ -8,6 +8,17 @@ Terraform module deploying the MLflow model tracking component for Charmed Kubef
 | ---- | ----- | ----------- |
 | mlflow-server | mlflow-server | MLflow experiment tracking server |
 
+## Charm selection
+
+`mlflow_server.charm_name` selects the charm and defaults to `mlflow-server`.
+The application name remains controlled by `mlflow_server.app_name`, so a new
+deployment can use a fork without changing its relation endpoints.
+
+Changing the charm name of an existing Terraform-managed application requires
+an in-place Juju charm switch followed by a Terraform refresh. The Juju provider
+otherwise plans to destroy and recreate the application. Review that transition
+before applying a different charm name.
+
 ## Inputs
 
 | Name | Description | Required |
@@ -59,7 +70,7 @@ Terraform module deploying the MLflow model tracking component for Charmed Kubef
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_dashboard_links"></a> [dashboard\_links](#input\_dashboard\_links) | Kubeflow Dashboard links provider for mlflow-server from kubeflow-dashboard:links (supports same-model endpoint or cross-model offer) | <pre>object({<br/>    kind     = string<br/>    name     = optional(string, null)<br/>    endpoint = optional(string, null)<br/>    url      = optional(string, null)<br/>  })</pre> | `null` | no |
 | <a name="input_istio_ingress_route"></a> [istio\_ingress\_route](#input\_istio\_ingress\_route) | Istio ingress route provider for mlflow-server from istio-ingress-k8s:istio-ingress-route (ambient; supports same-model endpoint or cross-model offer) | <pre>object({<br/>    kind     = string<br/>    name     = optional(string, null)<br/>    endpoint = optional(string, null)<br/>    url      = optional(string, null)<br/>  })</pre> | `null` | no |
-| <a name="input_mlflow_server"></a> [mlflow\_server](#input\_mlflow\_server) | Configuration for mlflow-server application | <pre>object({<br/>    app_name    = optional(string, "mlflow-server")<br/>    channel     = optional(string, "2.22/stable")<br/>    revision    = optional(number)<br/>    units       = optional(number, 1)<br/>    trust       = optional(bool, true)<br/>    constraints = optional(string, "arch=amd64")<br/>    config      = optional(map(string), {})<br/>    resources   = optional(map(string), {})<br/>  })</pre> | `{}` | no |
+| <a name="input_mlflow_server"></a> [mlflow\_server](#input\_mlflow\_server) | Configuration for mlflow-server application | <pre>object({<br/>    app_name    = optional(string, "mlflow-server")<br/>    charm_name  = optional(string, "mlflow-server")<br/>    channel     = optional(string, "latest/edge")<br/>    revision    = optional(number)<br/>    units       = optional(number, 1)<br/>    trust       = optional(bool, true)<br/>    constraints = optional(string, "arch=amd64")<br/>    config      = optional(map(string), {})<br/>    resources   = optional(map(string), {})<br/>  })</pre> | `{}` | no |
 | <a name="input_model_uuid"></a> [model\_uuid](#input\_model\_uuid) | UUID of the Juju model where MLflow is deployed | `string` | n/a | yes |
 | <a name="input_pod_defaults"></a> [pod\_defaults](#input\_pod\_defaults) | Pod defaults provider for mlflow-server from resource-dispatcher:pod-defaults (supports same-model endpoint or cross-model offer) | <pre>object({<br/>    kind     = string<br/>    name     = optional(string, null)<br/>    endpoint = optional(string, null)<br/>    url      = optional(string, null)<br/>  })</pre> | `null` | no |
 | <a name="input_postgresql_database"></a> [postgresql\_database](#input\_postgresql\_database) | PostgreSQL database provider for mlflow-server from postgresql-k8s:database (supports same-model endpoint or cross-model offer) | <pre>object({<br/>    kind     = string<br/>    name     = optional(string, null)<br/>    endpoint = optional(string, null)<br/>    url      = optional(string, null)<br/>  })</pre> | `null` | no |

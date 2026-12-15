@@ -4,7 +4,7 @@
 # MLflow Server application
 resource "juju_application" "mlflow_server" {
   charm {
-    name     = "mlflow-server"
+    name     = var.mlflow_server.charm_name
     channel  = var.mlflow_server.channel
     revision = var.mlflow_server.revision
   }
