@@ -12,54 +12,19 @@ resource "juju_model" "kubeflow" {
   }
 }
 
-# === Service mesh and authentication ======================================
-# The service mesh is always ambient. The IAM path uses two gateways (UI/M2M)
-# and an istio-k8s control plane in the istio-system model. The Dex path uses
-# one gateway, with istio-k8s and the gateway in this model.
+# === Service mesh and ingress =============================================
 
-module "iam" {
-  count  = local.iam ? 1 : 0
-  source = "../../components/istio-ambient"
+module "istio" {
+  source = "../../components/istio"
 
   model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
 
-  istio_ingress_k8s = {
-    channel  = local.istio_ingress_k8s_channel
-    revision = var.istio_ingress_k8s_revision
-    config   = var.istio_ingress_k8s_config
-  }
-  istio_ingress_k8s_ui_config  = var.istio_ingress_k8s_ui_config
-  istio_ingress_k8s_m2m_config = var.istio_ingress_k8s_m2m_config
-
-  istio_beacon_k8s = {
-    channel  = local.istio_beacon_k8s_channel
-    revision = var.istio_beacon_k8s_revision
-    config   = var.istio_beacon_k8s_config
-  }
-
-  istio_ingress_config = {
-    kind = "offer"
-    url  = var.istio_ingress_config_offer_url
-  }
-}
-
-# Dex path: single-gateway mesh with istio-k8s deployed in-model, fronted by
-# the Dex/OIDC `auth` component.
-module "dex" {
-  count  = local.dex ? 1 : 0
-  source = "../../components/istio-ambient-dex"
-
-  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
+  istio_ingress_config = var.istio_ingress_config
 
   istio_k8s = {
     channel  = local.istio_k8s_channel
+    config   = var.istio_k8s_config
     revision = var.istio_k8s_revision
-    config   = merge(var.istio_k8s_config, { platform = var.istio_k8s_platform })
-  }
-  istio_ingress_k8s = {
-    channel  = local.istio_ingress_k8s_channel
-    revision = var.istio_ingress_k8s_revision
-    config   = var.istio_ingress_k8s_config
   }
   istio_beacon_k8s = {
     channel  = local.istio_beacon_k8s_channel
@@ -68,80 +33,8 @@ module "dex" {
   }
 }
 
-# === IAM forward-auth + request-auth stack ================================
-# oauth2-proxy provides browser session forward-auth to the UI gateway.
-# request-authentication-configurator installs JWT RequestAuthentication on both
-# gateways. Both consume Hydra oauth from the iam model cross-model.
-
-module "oauth2_proxy" {
-  count  = local.iam ? 1 : 0
-  source = "../../charms/oauth2-proxy-k8s"
-
-  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
-  channel    = local.oauth2_proxy_channel
-  revision   = var.oauth2_proxy_revision
-  config = merge({
-    # Forward the verified identity to upstream apps as an Authorization header.
-    set_authorization_header = true
-    dev                      = true
-    enable_jwt_bearer_tokens = true
-  }, var.oauth2_proxy_config)
-
-  # Gated on the known mode (not the offer URL, which is only known
-  # after apply) so oauth2-proxy's oauth integration count is plan-determinable.
-  oauth = local.iam ? {
-    kind = "offer"
-    url  = var.oauth_offer_url
-  } : null
-
-  # Trust the self-signed CA fronting the Identity Platform via the send-ca-cert
-  # offer from the iam-core model. Gated on the known mode so the
-  # integration count is plan-determinable.
-  ca_cert = local.iam ? {
-    kind = "offer"
-    url  = var.send_ca_cert_offer_url
-  } : null
-}
-
-module "request_authentication_configurator" {
-  count  = local.iam ? 1 : 0
-  source = "../../charms/request-authentication-configurator"
-
-  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
-  channel    = local.request_authentication_configurator_channel
-  revision   = var.request_authentication_configurator_revision
-  config = merge({
-    # JWT claim carrying the user identity, exposed downstream as this header.
-    "user-id-header-name" = "kubeflow-userid"
-  }, var.request_authentication_configurator_config)
-
-  # Gated on the known mode (not the offer URL, which is only known
-  # after apply) so the oauth integration count is plan-determinable.
-  oauth = local.iam ? {
-    kind = "offer"
-    url  = var.oauth_offer_url
-  } : null
-}
-
-module "github_profiles_automator" {
-  count  = local.iam ? 1 : 0
-  source = "../../charms/github-profiles-automator"
-
-  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
-  channel    = local.github_profiles_automator_channel
-  revision   = var.github_profiles_automator_revision
-  config = merge({
-    # Istio ingress gateway service-account principals (SPIFFE identities) that
-    # are allowed to reach the profiles, one per ambient gateway.
-    "istio-ingressgateway-principal" = "cluster.local/ns/${local.kubeflow_model_name}/sa/${module.iam[0].components.istio_ingress_k8s_ui.name}-istio"
-    "additional-principals"          = "cluster.local/ns/${local.kubeflow_model_name}/sa/${module.iam[0].components.istio_ingress_k8s_m2m.name}-istio"
-  }, var.github_profiles_automator_config)
-}
-
-# TLS certificates for the ambient gateways. Provides the `certificates`
-# relation consumed by both istio-ingress-k8s gateways.
 resource "juju_application" "self_signed_certificates" {
-  count = local.iam ? 1 : 0
+  count = var.certificates == null ? 1 : 0
 
   model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
   name       = "self-signed-certificates"
@@ -158,35 +51,68 @@ resource "juju_application" "self_signed_certificates" {
   units  = 1
 }
 
-module "auth" {
-  # Legacy Dex/OIDC auth; the IAM path uses the IAM stack instead.
-  count = local.dex ? 1 : 0
+module "ingress" {
+  source = "../../components/ingress"
 
-  depends_on = [module.dex]
-
-  source = "../../components/auth"
-
-  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
-
+  model_uuid           = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
+  service_mesh         = local.service_mesh
+  istio_ingress_config = module.istio.provides.istio_ingress_config
+  istio_ingress_k8s_ui = {
+    channel  = local.istio_ingress_k8s_channel
+    revision = var.istio_ingress_k8s_revision
+    config   = merge(var.istio_ingress_k8s_config, local.iam ? var.istio_ingress_k8s_ui_config : {})
+  }
+  istio_ingress_k8s_m2m = local.iam ? {
+    channel  = local.istio_ingress_k8s_channel
+    revision = var.istio_ingress_k8s_revision
+    config   = merge(var.istio_ingress_k8s_config, var.istio_ingress_k8s_m2m_config)
+  } : null
+  certificates = local.certificates
+  oauth        = local.iam ? { kind = "offer", url = var.oauth_offer_url } : null
+  ca_cert      = local.iam ? { kind = "offer", url = var.send_ca_cert_offer_url } : null
+  oauth2_proxy = {
+    channel  = local.oauth2_proxy_channel
+    revision = var.oauth2_proxy_revision
+    config = merge({
+      set_authorization_header = true
+      dev                      = true
+      enable_jwt_bearer_tokens = true
+    }, var.oauth2_proxy_config)
+  }
+  request_authentication_configurator = {
+    channel  = local.request_authentication_configurator_channel
+    revision = var.request_authentication_configurator_revision
+    config   = merge({ "user-id-header-name" = "kubeflow-userid" }, var.request_authentication_configurator_config)
+  }
   dex_auth = {
     channel  = local.dex_auth_channel
     revision = var.dex_auth_revision
     config   = var.dex_auth_config
   }
-
   oidc_gatekeeper = {
     channel  = local.oidc_gatekeeper_channel
     revision = var.oidc_gatekeeper_revision
     config   = var.oidc_gatekeeper_config
   }
+}
 
-  # The Dex path joins the mesh and uses the single gateway's unauthenticated route.
-  service_mesh                        = local.dex ? local.service_mesh : null
-  istio_ingress_route_unauthenticated = local.istio_ingress_route_unauthenticated
+module "github_profiles_automator" {
+  count  = local.iam ? 1 : 0
+  source = "../../charms/github-profiles-automator"
+
+  model_uuid = var.create_model ? juju_model.kubeflow[0].uuid : var.model_uuid
+  channel    = local.github_profiles_automator_channel
+  revision   = var.github_profiles_automator_revision
+  config = merge({
+    # Istio ingress gateway service-account principals (SPIFFE identities) that
+    # are allowed to reach the profiles, one per ambient gateway.
+    "istio-ingressgateway-principal" = "cluster.local/ns/${local.kubeflow_model_name}/sa/${module.ingress.components.istio_ingress_k8s_ui.name}-istio"
+    "additional-principals"          = "cluster.local/ns/${local.kubeflow_model_name}/sa/${module.ingress.components.istio_ingress_k8s_m2m.name}-istio"
+  }, var.github_profiles_automator_config)
 }
 
 module "core" {
-  depends_on = [module.iam, module.dex, module.auth]
+  depends_on = [module.istio, module.ingress]
 
   source = "../../components/core"
 
@@ -231,7 +157,7 @@ module "core" {
 
 module "minio" {
   count      = local.deploy_minio ? 1 : 0
-  depends_on = [module.iam, module.dex]
+  depends_on = [module.istio, module.ingress]
 
   source = "../../charms/minio"
 
@@ -263,7 +189,7 @@ module "mysql" {
 
 module "katib" {
   count      = var.enable_katib ? 1 : 0
-  depends_on = [module.core, module.mysql, module.iam, module.dex]
+  depends_on = [module.core, module.mysql, module.istio, module.ingress]
 
   source = "../../components/katib"
 
@@ -353,7 +279,7 @@ resource "juju_access_secret" "s3_secret_access_global" {
 
 module "kfp" {
   count      = var.enable_kfp ? 1 : 0
-  depends_on = [module.iam, module.dex, module.core, module.minio, module.s3_global, module.mysql, module.resource_dispatcher]
+  depends_on = [module.istio, module.ingress, module.core, module.minio, module.s3_global, module.mysql, module.resource_dispatcher]
 
   source = "../../components/kfp"
 
@@ -395,8 +321,9 @@ module "kfp" {
     endpoint = module.core.provides.kubeflow_dashboard_links.endpoint
   }
 
-  service_mesh        = local.service_mesh
-  istio_ingress_route = local.ui_istio_ingress_route
+  service_mesh            = local.service_mesh
+  istio_ingress_route_ui  = local.ui_istio_ingress_route
+  istio_ingress_route_m2m = local.m2m_istio_ingress_route
 
   argo_controller = {
     channel  = local.argo_controller_channel
@@ -469,7 +396,7 @@ module "kfp" {
 
 module "notebooks" {
   count      = var.enable_notebooks ? 1 : 0
-  depends_on = [module.core, module.iam, module.dex]
+  depends_on = [module.core, module.istio, module.ingress]
 
   source = "../../components/notebooks"
 
@@ -500,7 +427,7 @@ module "notebooks" {
 
 module "tensorboard" {
   count      = var.enable_tensorboard ? 1 : 0
-  depends_on = [module.core, module.iam, module.dex]
+  depends_on = [module.core, module.istio, module.ingress]
 
   source = "../../components/tensorboard"
 
@@ -530,7 +457,7 @@ module "tensorboard" {
 }
 
 module "resource_dispatcher" {
-  depends_on = [module.iam, module.dex]
+  depends_on = [module.istio, module.ingress]
 
   source = "../../charms/resource-dispatcher"
 
@@ -542,7 +469,7 @@ module "resource_dispatcher" {
 
 module "mlflow" {
   count      = var.enable_mlflow ? 1 : 0
-  depends_on = [module.iam, module.dex, module.core, module.minio, module.s3_global, module.mysql, module.resource_dispatcher]
+  depends_on = [module.istio, module.ingress, module.core, module.minio, module.s3_global, module.mysql, module.resource_dispatcher]
 
   source = "../../components/mlflow-v2"
 
@@ -584,8 +511,9 @@ module "mlflow" {
     endpoint = module.resource_dispatcher.provides.pod_defaults.endpoint
   }
 
-  service_mesh        = local.service_mesh
-  istio_ingress_route = local.ui_istio_ingress_route
+  service_mesh            = local.service_mesh
+  istio_ingress_route_ui  = local.ui_istio_ingress_route
+  istio_ingress_route_m2m = local.m2m_istio_ingress_route
 
   mlflow_server = {
     channel  = local.mlflow_channel
@@ -596,7 +524,7 @@ module "mlflow" {
 
 module "kserve" {
   count      = local.deploy_kserve ? 1 : 0
-  depends_on = [module.iam, module.dex]
+  depends_on = [module.istio, module.ingress]
 
   source = "../../components/kserve"
 
@@ -619,7 +547,7 @@ module "kserve" {
 
 module "training" {
   count      = (var.enable_training_v1 || var.enable_training_v2) ? 1 : 0
-  depends_on = [module.core, module.iam, module.dex]
+  depends_on = [module.core, module.istio, module.ingress]
 
   source = "../../components/training"
 
@@ -651,7 +579,7 @@ module "training" {
 
 module "postgresql" {
   count      = var.enable_feast ? 1 : 0
-  depends_on = [module.iam, module.dex]
+  depends_on = [module.istio, module.ingress]
 
   source = "git::https://github.com/canonical/postgresql-k8s-operator//terraform?ref=b7822d93f8d5d0d94ca3da36ea9f5b13f3e58d43"
 
@@ -667,7 +595,7 @@ module "postgresql" {
 
 module "feast" {
   count      = var.enable_feast ? 1 : 0
-  depends_on = [module.iam, module.dex, module.core, module.resource_dispatcher, module.postgresql]
+  depends_on = [module.istio, module.ingress, module.core, module.resource_dispatcher, module.postgresql]
 
   source = "../../components/feast"
 
@@ -828,7 +756,7 @@ module "external_integrations" {
 module "observability" {
   count = var.enable_observability ? 1 : 0
   depends_on = [
-    module.auth, module.core, module.iam, module.dex,
+    module.core, module.istio, module.ingress,
     module.kfp, module.katib, module.kserve, module.notebooks,
     module.tensorboard, module.training, module.mlflow, module.minio,
   ]
@@ -861,10 +789,10 @@ module "observability" {
   pvcviewer_operator_logging                = module.core.requires.pvcviewer_operator_logging
 
   # Auth (Dex only; the IAM path uses the IAM stack)
-  dex_auth_grafana_dashboard = local.dex ? module.auth[0].provides.dex_auth_grafana_dashboard : null
-  dex_auth_metrics_endpoint  = local.dex ? module.auth[0].provides.dex_auth_metrics_endpoint : null
-  dex_auth_logging           = local.dex ? module.auth[0].requires.dex_auth_logging : null
-  oidc_gatekeeper_logging    = local.dex ? module.auth[0].requires.oidc_gatekeeper_logging : null
+  dex_auth_grafana_dashboard = local.dex ? module.ingress.provides.dex_auth_grafana_dashboard : null
+  dex_auth_metrics_endpoint  = local.dex ? module.ingress.provides.dex_auth_metrics_endpoint : null
+  dex_auth_logging           = local.dex ? module.ingress.requires.dex_auth_logging : null
+  oidc_gatekeeper_logging    = local.dex ? module.ingress.requires.oidc_gatekeeper_logging : null
 
   # KFP
   argo_controller_grafana_dashboard = var.enable_kfp ? module.kfp[0].provides.argo_controller_grafana_dashboard : null

@@ -61,8 +61,8 @@ variable "s3_credentials" {
   }
 }
 
-variable "istio_ingress_route" {
-  description = "Istio ingress route provider for mlflow-server from istio-ingress-k8s:istio-ingress-route (ambient; supports same-model endpoint or cross-model offer)"
+variable "istio_ingress_route_ui" {
+  description = "UI Istio ingress route provider for mlflow-server (supports same-model endpoint or cross-model offer)"
   type = object({
     kind     = string
     name     = optional(string, null)
@@ -73,17 +73,44 @@ variable "istio_ingress_route" {
   default  = null
 
   validation {
-    condition     = var.istio_ingress_route == null || contains(["endpoint", "offer"], var.istio_ingress_route.kind)
+    condition     = var.istio_ingress_route_ui == null || contains(["endpoint", "offer"], var.istio_ingress_route_ui.kind)
     error_message = "The 'kind' attribute must be either 'endpoint' or 'offer'."
   }
 
   validation {
-    condition     = var.istio_ingress_route == null || var.istio_ingress_route.kind != "endpoint" || (var.istio_ingress_route.name != null && var.istio_ingress_route.name != "" && var.istio_ingress_route.endpoint != null && var.istio_ingress_route.endpoint != "")
+    condition     = var.istio_ingress_route_ui == null || var.istio_ingress_route_ui.kind != "endpoint" || (var.istio_ingress_route_ui.name != null && var.istio_ingress_route_ui.name != "" && var.istio_ingress_route_ui.endpoint != null && var.istio_ingress_route_ui.endpoint != "")
     error_message = "Both 'name' and 'endpoint' attributes must be provided for an in-model integration."
   }
 
   validation {
-    condition     = var.istio_ingress_route == null || var.istio_ingress_route.kind != "offer" || (var.istio_ingress_route.url != null && var.istio_ingress_route.url != "")
+    condition     = var.istio_ingress_route_ui == null || var.istio_ingress_route_ui.kind != "offer" || (var.istio_ingress_route_ui.url != null && var.istio_ingress_route_ui.url != "")
+    error_message = "The 'url' attribute must be provided for a cross-model offer integration."
+  }
+}
+
+variable "istio_ingress_route_m2m" {
+  description = "M2M Istio ingress route provider for mlflow-server (supports same-model endpoint or cross-model offer)"
+  type = object({
+    kind     = string
+    name     = optional(string, null)
+    endpoint = optional(string, null)
+    url      = optional(string, null)
+  })
+  nullable = true
+  default  = null
+
+  validation {
+    condition     = var.istio_ingress_route_m2m == null || contains(["endpoint", "offer"], var.istio_ingress_route_m2m.kind)
+    error_message = "The 'kind' attribute must be either 'endpoint' or 'offer'."
+  }
+
+  validation {
+    condition     = var.istio_ingress_route_m2m == null || var.istio_ingress_route_m2m.kind != "endpoint" || (var.istio_ingress_route_m2m.name != null && var.istio_ingress_route_m2m.name != "" && var.istio_ingress_route_m2m.endpoint != null && var.istio_ingress_route_m2m.endpoint != "")
+    error_message = "Both 'name' and 'endpoint' attributes must be provided for an in-model integration."
+  }
+
+  validation {
+    condition     = var.istio_ingress_route_m2m == null || var.istio_ingress_route_m2m.kind != "offer" || (var.istio_ingress_route_m2m.url != null && var.istio_ingress_route_m2m.url != "")
     error_message = "The 'url' attribute must be provided for a cross-model offer integration."
   }
 }

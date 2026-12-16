@@ -1,3 +1,7 @@
+The ingress refactor changes Terraform resource addresses. Review the plan and
+migrate existing state before applying to an existing deployment to avoid
+unintended replacement of Istio, ingress and authentication applications.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
@@ -17,11 +21,10 @@
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_data_integrator_integrations"></a> [data\_integrator\_integrations](#module\_data\_integrator\_integrations) | ../../components/data-integrator | n/a |
-| <a name="module_iam"></a> [iam](#module\_iam) | ../../components/istio-ambient | n/a |
+| <a name="module_ingress"></a> [ingress](#module\_ingress) | ../../components/ingress | n/a |
+| <a name="module_istio"></a> [istio](#module\_istio) | ../../components/istio | n/a |
 | <a name="module_mlflow"></a> [mlflow](#module\_mlflow) | ../../components/mlflow-v3 | n/a |
-| <a name="module_oauth2_proxy"></a> [oauth2\_proxy](#module\_oauth2\_proxy) | ../../charms/oauth2-proxy-k8s | n/a |
 | <a name="module_postgresql"></a> [postgresql](#module\_postgresql) | git::https://github.com/canonical/postgresql-k8s-operator//terraform | b7822d93f8d5d0d94ca3da36ea9f5b13f3e58d43 |
-| <a name="module_request_authentication_configurator"></a> [request\_authentication\_configurator](#module\_request\_authentication\_configurator) | ../../charms/request-authentication-configurator | n/a |
 | <a name="module_s3_global"></a> [s3\_global](#module\_s3\_global) | ../../charms/s3-integrator | n/a |
 
 ## Resources
@@ -30,13 +33,7 @@
 | ---- | ---- |
 | [juju_access_secret.s3_secret_access_global](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/access_secret) | resource |
 | [juju_application.self_signed_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/application) | resource |
-| [juju_integration.istio_ingress_m2m_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.istio_ingress_ui_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.mlflow_server_m2m_istio_ingress_route](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.oauth2_proxy_ui_forward_auth](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.oauth2_proxy_ui_ingress](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.request_auth_m2m](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.request_auth_ui](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
+| [juju_integration.istio_ingress_m2m_config](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_model.mlflow](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/model) | resource |
 | [juju_secret.s3_secret_global](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/secret) | resource |
 

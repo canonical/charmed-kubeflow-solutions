@@ -140,9 +140,9 @@ class TestCharm:
             return
 
         # Verify deployment by checking the public URL
-        istio_service = "istio-ingress-k8s-istio"
+        istio_service = "istio-ingress-k8s-ui-istio"
         url = get_public_url(lightkube_client, model_name, istio_service)
-        result_status, result_text = fetch_response(url)
+        result_status, result_text = fetch_response(url, verify=False)
         assert result_status == 200
         assert "Log in to Your Account" in result_text
         assert "Email Address" in result_text

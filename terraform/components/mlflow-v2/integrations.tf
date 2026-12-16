@@ -71,7 +71,7 @@ resource "juju_integration" "mlflow_server_object_storage" {
 
 # MLflow Server istio-ingress-route integration - ambient (istio-ingress-k8s:istio-ingress-route -> mlflow-server)
 resource "juju_integration" "mlflow_server_istio_ingress_route" {
-  count      = var.istio_ingress_route != null ? 1 : 0
+  count      = var.istio_ingress_route_ui != null ? 1 : 0
   model_uuid = var.model_uuid
 
   application {
@@ -80,9 +80,25 @@ resource "juju_integration" "mlflow_server_istio_ingress_route" {
   }
 
   application {
-    name      = var.istio_ingress_route.kind == "endpoint" ? var.istio_ingress_route.name : null
-    endpoint  = var.istio_ingress_route.kind == "endpoint" ? var.istio_ingress_route.endpoint : null
-    offer_url = var.istio_ingress_route.kind == "offer" ? var.istio_ingress_route.url : null
+    name      = var.istio_ingress_route_ui.kind == "endpoint" ? var.istio_ingress_route_ui.name : null
+    endpoint  = var.istio_ingress_route_ui.kind == "endpoint" ? var.istio_ingress_route_ui.endpoint : null
+    offer_url = var.istio_ingress_route_ui.kind == "offer" ? var.istio_ingress_route_ui.url : null
+  }
+}
+
+resource "juju_integration" "mlflow_server_m2m_istio_ingress_route" {
+  count      = var.istio_ingress_route_m2m != null ? 1 : 0
+  model_uuid = var.model_uuid
+
+  application {
+    name     = juju_application.mlflow_server.name
+    endpoint = "istio-ingress-route"
+  }
+
+  application {
+    name      = var.istio_ingress_route_m2m.kind == "endpoint" ? var.istio_ingress_route_m2m.name : null
+    endpoint  = var.istio_ingress_route_m2m.kind == "endpoint" ? var.istio_ingress_route_m2m.endpoint : null
+    offer_url = var.istio_ingress_route_m2m.kind == "offer" ? var.istio_ingress_route_m2m.url : null
   }
 }
 

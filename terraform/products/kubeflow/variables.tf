@@ -406,12 +406,6 @@ variable "istio_k8s_config" {
   default     = {}
 }
 
-variable "istio_k8s_platform" {
-  description = "Platform value for istio-k8s, merged into its config as 'platform' when non-empty (Dex deployment only)."
-  type        = string
-  default     = ""
-}
-
 variable "istio_ingress_k8s_revision" {
   description = "Revision of the istio-ingress-k8s application"
   type        = number
@@ -448,16 +442,52 @@ variable "istio_ingress_k8s_m2m_config" {
   default     = {}
 }
 
-variable "istio_ingress_config_offer_url" {
+variable "istio_ingress_config" {
   description = <<-EOT
-    Cross-model offer URL of istio-k8s:istio-ingress-config from the
-    istio-system model. The UI ambient gateway consumes this offer. Required for ambient IAM deployment.
+    Optional istio-k8s:istio-ingress-config endpoint or cross-model offer.
+    When null, deploy a local Istio control plane.
   EOT
-  type        = string
-  default     = null
+  type = object({
+    kind     = string
+    name     = optional(string)
+    endpoint = optional(string)
+    url      = optional(string)
+  })
+  default = null
+
+  validation {
+    condition = var.istio_ingress_config == null ? true : try(
+      var.istio_ingress_config.kind == "endpoint" ?
+      trimspace(var.istio_ingress_config.name) != "" && trimspace(var.istio_ingress_config.endpoint) != "" :
+      var.istio_ingress_config.kind == "offer" ? trimspace(var.istio_ingress_config.url) != "" : false,
+      false
+    )
+    error_message = "istio_ingress_config must specify a non-empty name and endpoint or an offer URL."
+  }
 }
 
-# Self-signed certificates for the ambient gateways
+# Certificates for the ambient gateways
+
+variable "certificates" {
+  description = "TLS certificates provider endpoint or offer for the ingress gateways; null deploys self-signed-certificates."
+  type = object({
+    kind     = string
+    name     = optional(string)
+    endpoint = optional(string)
+    url      = optional(string)
+  })
+  default = null
+
+  validation {
+    condition = var.certificates == null ? true : try(
+      var.certificates.kind == "endpoint" ?
+      trimspace(var.certificates.name) != "" && trimspace(var.certificates.endpoint) != "" :
+      var.certificates.kind == "offer" ? trimspace(var.certificates.url) != "" : false,
+      false
+    )
+    error_message = "certificates must specify a non-empty name and endpoint or an offer URL."
+  }
+}
 
 variable "self_signed_certificates_channel" {
   description = "Channel for the self-signed-certificates charm serving the ambient gateways."

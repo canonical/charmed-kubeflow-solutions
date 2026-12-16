@@ -1,7 +1,18 @@
+The ingress refactor changes Terraform resource addresses. Review the plan and
+migrate existing state before applying to an existing deployment to avoid
+unintended replacement of Istio, ingress and authentication applications.
+
 The KServe component uses ambient service mesh and does not deploy Knative.
 The former Knative configuration inputs and legacy Istio Pilot ingress inputs
 have been removed. Review the Terraform plan before applying this change to
 an existing deployment.
+
+By default, the product deploys self-signed certificates for its ingress
+gateways, including in Dex deployments. Set `certificates` to an existing
+provider endpoint or cross-model offer to use it instead.
+
+Set `istio_ingress_config` to an existing control-plane endpoint or offer to
+use it instead of deploying a local `istio-k8s` application.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -21,13 +32,12 @@ an existing deployment.
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_auth"></a> [auth](#module\_auth) | ../../components/auth | n/a |
 | <a name="module_core"></a> [core](#module\_core) | ../../components/core | n/a |
-| <a name="module_dex"></a> [dex](#module\_dex) | ../../components/istio-ambient-dex | n/a |
 | <a name="module_external_integrations"></a> [external\_integrations](#module\_external\_integrations) | ../../components/data-kubeflow-integrator | n/a |
 | <a name="module_feast"></a> [feast](#module\_feast) | ../../components/feast | n/a |
 | <a name="module_github_profiles_automator"></a> [github\_profiles\_automator](#module\_github\_profiles\_automator) | ../../charms/github-profiles-automator | n/a |
-| <a name="module_iam"></a> [iam](#module\_iam) | ../../components/istio-ambient | n/a |
+| <a name="module_ingress"></a> [ingress](#module\_ingress) | ../../components/ingress | n/a |
+| <a name="module_istio"></a> [istio](#module\_istio) | ../../components/istio | n/a |
 | <a name="module_katib"></a> [katib](#module\_katib) | ../../components/katib | n/a |
 | <a name="module_kfp"></a> [kfp](#module\_kfp) | ../../components/kfp | n/a |
 | <a name="module_kserve"></a> [kserve](#module\_kserve) | ../../components/kserve | n/a |
@@ -35,10 +45,8 @@ an existing deployment.
 | <a name="module_mlflow"></a> [mlflow](#module\_mlflow) | ../../components/mlflow-v2 | n/a |
 | <a name="module_mysql"></a> [mysql](#module\_mysql) | git::https://github.com/canonical/mysql-operators//kubernetes/terraform | d7d75f78016006cdb883110706f8526b46785f2b |
 | <a name="module_notebooks"></a> [notebooks](#module\_notebooks) | ../../components/notebooks | n/a |
-| <a name="module_oauth2_proxy"></a> [oauth2\_proxy](#module\_oauth2\_proxy) | ../../charms/oauth2-proxy-k8s | n/a |
 | <a name="module_observability"></a> [observability](#module\_observability) | ../../components/observability | n/a |
 | <a name="module_postgresql"></a> [postgresql](#module\_postgresql) | git::https://github.com/canonical/postgresql-k8s-operator//terraform | b7822d93f8d5d0d94ca3da36ea9f5b13f3e58d43 |
-| <a name="module_request_authentication_configurator"></a> [request\_authentication\_configurator](#module\_request\_authentication\_configurator) | ../../charms/request-authentication-configurator | n/a |
 | <a name="module_resource_dispatcher"></a> [resource\_dispatcher](#module\_resource\_dispatcher) | ../../charms/resource-dispatcher | n/a |
 | <a name="module_s3_global"></a> [s3\_global](#module\_s3\_global) | ../../charms/s3-integrator | n/a |
 | <a name="module_s3_spark"></a> [s3\_spark](#module\_s3\_spark) | ../../charms/s3-integrator | n/a |
@@ -54,20 +62,11 @@ an existing deployment.
 | [juju_access_secret.s3_secret_access_spark](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/access_secret) | resource |
 | [juju_application.self_signed_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/application) | resource |
 | [juju_integration.github_profiles_automator_service_mesh](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.istio_ingress_m2m_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.istio_ingress_ui_certificates](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.kfp_ui_m2m_istio_ingress_route](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.kserve_controller_object_storage](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.kserve_controller_s3_credentials](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.kserve_controller_secrets](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.kserve_controller_service_accounts](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.minio_service_mesh](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.mlflow_server_m2m_istio_ingress_route](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.oauth2_proxy_ui_forward_auth](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.oauth2_proxy_ui_ingress](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.oidc_gatekeeper_istio_ingress_forward_auth](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.request_auth_m2m](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
-| [juju_integration.request_auth_ui](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_integration.resource_dispatcher_service_mesh](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/integration) | resource |
 | [juju_model.kubeflow](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/model) | resource |
 | [juju_secret.s3_secret_global](https://registry.terraform.io/providers/juju/juju/latest/docs/resources/secret) | resource |
@@ -82,6 +81,7 @@ an existing deployment.
 | <a name="input_argo_controller_config"></a> [argo\_controller\_config](#input\_argo\_controller\_config) | Configuration for argo-controller application | `map(string)` | `{}` | no |
 | <a name="input_argo_controller_revision"></a> [argo\_controller\_revision](#input\_argo\_controller\_revision) | Revision of the argo-controller application | `number` | `null` | no |
 | <a name="input_auth_type"></a> [auth\_type](#input\_auth\_type) | Authentication stack to deploy: 'dex' (legacy Dex + OIDC gatekeeper) or 'iam' (Canonical Identity Platform). | `string` | `"dex"` | no |
+| <a name="input_certificates"></a> [certificates](#input\_certificates) | TLS certificates provider endpoint or offer for the ingress gateways; null deploys self-signed-certificates. | <pre>object({<br/>    kind     = string<br/>    name     = optional(string)<br/>    endpoint = optional(string)<br/>    url      = optional(string)<br/>  })</pre> | `null` | no |
 | <a name="input_create_model"></a> [create\_model](#input\_create\_model) | Create a Juju model named kubeflow for this product deployment | `bool` | `true` | no |
 | <a name="input_dashboards_offer"></a> [dashboards\_offer](#input\_dashboards\_offer) | URL of the grafana\_dashboard interface offer from the COS stack (required when enable\_observability is true) | `string` | `null` | no |
 | <a name="input_dex_auth_config"></a> [dex\_auth\_config](#input\_dex\_auth\_config) | Configuration for dex-auth application | `map(string)` | `{}` | no |
@@ -110,13 +110,12 @@ an existing deployment.
 | <a name="input_https_proxy"></a> [https\_proxy](#input\_https\_proxy) | Value of the https\_proxy environment variable | `string` | `""` | no |
 | <a name="input_istio_beacon_k8s_config"></a> [istio\_beacon\_k8s\_config](#input\_istio\_beacon\_k8s\_config) | Configuration for istio-beacon-k8s application | `map(string)` | `{}` | no |
 | <a name="input_istio_beacon_k8s_revision"></a> [istio\_beacon\_k8s\_revision](#input\_istio\_beacon\_k8s\_revision) | Revision of the istio-beacon-k8s application | `number` | `null` | no |
-| <a name="input_istio_ingress_config_offer_url"></a> [istio\_ingress\_config\_offer\_url](#input\_istio\_ingress\_config\_offer\_url) | Cross-model offer URL of istio-k8s:istio-ingress-config from the<br/>istio-system model. The UI ambient gateway consumes this offer. Required for ambient IAM deployment. | `string` | `null` | no |
+| <a name="input_istio_ingress_config"></a> [istio\_ingress\_config](#input\_istio\_ingress\_config) | Optional istio-k8s:istio-ingress-config endpoint or cross-model offer.<br/>When null, deploy a local Istio control plane. | <pre>object({<br/>    kind     = string<br/>    name     = optional(string)<br/>    endpoint = optional(string)<br/>    url      = optional(string)<br/>  })</pre> | `null` | no |
 | <a name="input_istio_ingress_k8s_config"></a> [istio\_ingress\_k8s\_config](#input\_istio\_ingress\_k8s\_config) | Configuration for istio-ingress-k8s application | `map(string)` | `{}` | no |
 | <a name="input_istio_ingress_k8s_m2m_config"></a> [istio\_ingress\_k8s\_m2m\_config](#input\_istio\_ingress\_k8s\_m2m\_config) | Extra configuration for the M2M istio-ingress-k8s gateway (merged over istio\_ingress\_k8s\_config) | `map(string)` | `{}` | no |
 | <a name="input_istio_ingress_k8s_revision"></a> [istio\_ingress\_k8s\_revision](#input\_istio\_ingress\_k8s\_revision) | Revision of the istio-ingress-k8s application | `number` | `null` | no |
 | <a name="input_istio_ingress_k8s_ui_config"></a> [istio\_ingress\_k8s\_ui\_config](#input\_istio\_ingress\_k8s\_ui\_config) | Extra configuration for the UI istio-ingress-k8s gateway (merged over istio\_ingress\_k8s\_config) | `map(string)` | `{}` | no |
 | <a name="input_istio_k8s_config"></a> [istio\_k8s\_config](#input\_istio\_k8s\_config) | Configuration for the istio-k8s control-plane charm used by the Dex deployment. | `map(string)` | `{}` | no |
-| <a name="input_istio_k8s_platform"></a> [istio\_k8s\_platform](#input\_istio\_k8s\_platform) | Platform value for istio-k8s, merged into its config as 'platform' when non-empty (Dex deployment only). | `string` | `""` | no |
 | <a name="input_istio_k8s_revision"></a> [istio\_k8s\_revision](#input\_istio\_k8s\_revision) | Revision of the istio-k8s control-plane charm used by the Dex deployment. | `number` | `null` | no |
 | <a name="input_jupyter_controller_config"></a> [jupyter\_controller\_config](#input\_jupyter\_controller\_config) | Configuration for jupyter-controller application | `map(string)` | `{}` | no |
 | <a name="input_jupyter_controller_revision"></a> [jupyter\_controller\_revision](#input\_jupyter\_controller\_revision) | Revision of the jupyter-controller application | `number` | `null` | no |
