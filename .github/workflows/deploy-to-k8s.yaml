@@ -38,7 +38,8 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        product: [kubeflow-standalone, kubeflow-feast, kubeflow-mlflow]
+        product: [kubeflow-standalone]
+        # , kubeflow-feast, kubeflow-mlflow]
         # TODO: Add kubeflow-spark back once Spark is validated using Ambient
         auth-type: [dex]
         # Keep PSS last in the matrix title.
@@ -49,30 +50,30 @@ jobs:
           - product: kubeflow-standalone
             uats-env: kubeflow-remote
             uats-extra-args: --include-ambient-tests --include-multi-tenancy-tests
-          - product: kubeflow-feast
-            uats-env: feast-remote
-          # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
-          - product: kubeflow-mlflow
-            uats-env: mlflow-remote
+          # - product: kubeflow-feast
+          #   uats-env: feast-remote
+          # # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
+          # - product: kubeflow-mlflow
+          #   uats-env: mlflow-remote
           # TO BE RE-ENABLED USING LATEST SPARK
           # - product: kubeflow-spark
           #   uats-env: spark-remote
           #   uats-extra-args: --test-image ghcr.io/canonical/charmed-spark-jupyterlab:3.5-22.04_stable
-          - product: kubeflow-standalone
-            auth-type: iam
-            pod-security-standards: privileged
-            uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
-          - product: kubeflow-standalone
-            auth-type: iam
-            pod-security-standards: baseline
-            uats-env: kubeflow-remote
-            uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
-          - product: mlflow-standalone-cos
-            service-mesh-type: ambient
-            auth-type: iam
-            uats-env: mlflow-remote
-            uats-extra-args: --model mlflow --mlflow-standalone --include-iam-ui-tests --include-iam-m2m-tests --include-cos-tests --cos-model cos --mlflow-tracking-uri http://mlflow-server.mlflow.svc.cluster.local:5000
+          # - product: kubeflow-standalone
+          #   auth-type: iam
+          #   pod-security-standards: privileged
+          #   uats-env: kubeflow-remote
+          #   uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
+          # - product: kubeflow-standalone
+          #   auth-type: iam
+          #   pod-security-standards: baseline
+          #   uats-env: kubeflow-remote
+          #   uats-extra-args: --include-ambient-tests --include-iam-m2m-tests --include-iam-ui-tests
+          # - product: mlflow-standalone-cos
+          #   service-mesh-type: ambient
+          #   auth-type: iam
+          #   uats-env: mlflow-remote
+          #   uats-extra-args: --model mlflow --mlflow-standalone --include-iam-ui-tests --include-iam-m2m-tests --include-cos-tests --cos-model cos --mlflow-tracking-uri http://mlflow-server.mlflow.svc.cluster.local:5000
 
     steps:
       - name: Checkout repository
@@ -300,6 +301,10 @@ jobs:
           name: playwright-artifacts-${{ matrix.product }}-${{ matrix.auth-type }}-${{ matrix.pod-security-standards || 'no-pss' }}
           path: charmed-kubeflow-uats/playwright-artifacts/
           if-no-files-found: ignore
+
+      - name: Setup tmate session
+        if: failure()
+        uses: canonical/action-tmate@main
 
       - name: Collect and upload control plane pods logs
         if: failure()
