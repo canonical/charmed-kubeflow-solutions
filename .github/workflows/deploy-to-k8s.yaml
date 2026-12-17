@@ -38,8 +38,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        product: [kubeflow-standalone, kubeflow-feast, kubeflow-mlflow]
-        # TODO: Add kubeflow-spark back once Spark is validated using Ambient
+        product: [kubeflow-standalone, kubeflow-feast, kubeflow-mlflow, kubeflow-spark]
         auth-type: [dex]
         # Keep PSS last in the matrix title.
         pod-security-standards:
@@ -54,10 +53,9 @@ jobs:
           # Integrated Kubeflow + single-tenant MLflow 2 (dex), ambient mesh.
           - product: kubeflow-mlflow
             uats-env: mlflow-remote
-          # TO BE RE-ENABLED USING LATEST SPARK
-          # - product: kubeflow-spark
-          #   uats-env: spark-remote
-          #   uats-extra-args: --test-image ghcr.io/canonical/charmed-spark-jupyterlab:3.5-22.04_stable
+          - product: kubeflow-spark
+            uats-env: spark-remote
+            uats-extra-args: --test-image ghcr.io/canonical/charmed-spark-jupyterlab:3.5-22.04_stable
           - product: kubeflow-standalone
             auth-type: iam
             pod-security-standards: privileged

@@ -13,7 +13,7 @@ locals {
   # Core Component
   admission_webhook_channel       = var.release == "1.11" ? "2.0/${var.risk}" : "latest/${var.risk}"
   kubeflow_dashboard_channel      = var.release == "1.11" ? "2.0/${var.risk}" : "latest/${var.risk}"
-  kubeflow_profiles_channel       = var.release == "1.11" ? "2.0/${var.risk}" : "latest/${var.risk}"
+  kubeflow_profiles_channel       = var.release == "1.11" ? "2.0/${var.risk}" : "latest/edge/pr-380" # "latest/${var.risk}"
   kubeflow_roles_channel          = var.release == "1.11" ? "1.10/${var.risk}" : "latest/${var.risk}"
   kubeflow_volumes_channel        = var.release == "1.11" ? "1.11/${var.risk}" : "latest/${var.risk}"
   metacontroller_operator_channel = var.release == "1.11" ? "4.11/${var.risk}" : "latest/${var.risk}"
@@ -36,7 +36,7 @@ locals {
   # uses the same track for consistency. Keep in sync with istio_k8s_channel in
   # the tests/kubeflow-ambient-iam root module.
   istio_channel             = "1.31/stable"
-  istio_ingress_k8s_channel = local.istio_channel
+  istio_ingress_k8s_channel = "dev/edge/pr-964" # local.istio_channel
   istio_beacon_k8s_channel  = local.istio_channel
   istio_k8s_channel         = local.istio_channel
 

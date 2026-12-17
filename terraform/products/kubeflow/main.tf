@@ -739,7 +739,7 @@ module "external_integrations" {
   profile = each.value.profile
 
   data_kubeflow_integrator = {
-    channel  = "latest/edge",
+    channel  = "1/edge/pr-42",
     app_name = each.key
   }
 
